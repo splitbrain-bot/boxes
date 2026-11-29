@@ -334,6 +334,18 @@ export const api = {
   deleteReview: (id: string) => request<void>(`/api/boxes/${id}/review`, { method: 'DELETE' }),
 
   /**
+   * Changes the name of a box.
+   *
+   * @param id The id of the box.
+   * @param name The new name.
+   * @returns The box after the change.
+   */
+  renameBox: (id: string, name: string) =>
+    request<BoxDetail>(`/api/boxes/${id}/name`, {
+      method: 'PUT',
+      body: JSON.stringify({ name }),
+    }),
+  /**
    * Selects the agent sets of a box.
    *
    * @param id The id of the box.

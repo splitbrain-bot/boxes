@@ -38,6 +38,7 @@ adapter's last advertised modes and config options (when one has answered), and 
 | POST | `/api/boxes/:id/start` | `BoxDetail` |
 | POST | `/api/boxes/:id/stop` | `BoxDetail` |
 | DELETE | `/api/boxes/:id` | 204 |
+| PUT | `/api/boxes/:id/name` | `BoxDetail` |
 | PUT | `/api/boxes/:id/agent-sets` | `BoxDetail` |
 | PUT | `/api/boxes/:id/egress-profile` | `BoxDetail` |
 | GET | `/api/boxes/:id/denials` | `EgressDenial[]` |
@@ -55,6 +56,9 @@ adapter's last advertised modes and config options (when one has answered), and 
 
 Every [box](boxes.md) is created with one thread. `thread` selects its harness and its initial mode and config; absent,
 it is Claude on its defaults. `profile` is accepted but ignored. An unknown `egressProfile` gets a 400.
+
+The orchestrator trims the `name`. An empty name or a name of more than 100 characters gets a 400. `PUT …/name` accepts
+`{ "name": "…" }` with the same rules.
 
 `agentSets` lists the [agent sets](agent-sets.md) of the box in the order of the merge. An absent or empty list selects
 the global set only. A list with the global set, an unknown set, or one set twice gets a 400.

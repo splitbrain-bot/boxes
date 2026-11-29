@@ -463,9 +463,7 @@ export class BoxManager {
    *   not available, or a 500 when a step of the create fails.
    */
   async create(body: CreateBoxBody, owner: string): Promise<BoxDetail> {
-    const name = body.name?.trim();
-    if (!name) throw new HttpError(400, 'name is required');
-    if (name.length > 100) throw new HttpError(400, 'name must be 100 characters or fewer');
+    const name = boxName(body.name);
 
     const agentSetIds = this.selectedAgentSets(owner, body.agentSets);
     const egressProfileId = this.selectedProfile(owner, body.egressProfile);
@@ -584,6 +582,20 @@ export class BoxManager {
     const row = this.mustGet(id);
     this.agents.selectForBox(id, this.selectedAgentSets(row.owner, requested));
     void this.syncEgress();
+    return this.detail(id);
+  }
+
+  /**
+   * Changes the display name of a box.
+   *
+   * @param id The id of the box.
+   * @param requested The new name.
+   * @returns The detail of the box.
+   * @throws {HttpError} A 404 when the box does not exist, or a 400 when the name is not valid.
+   */
+  async rename(id: string, requested: string): Promise<BoxDetail> {
+    this.mustGet(id);
+    this.db.prepare('UPDATE boxes SET name = ? WHERE id = ?').run(boxName(requested), id);
     return this.detail(id);
   }
 
@@ -1409,6 +1421,20 @@ function toThreadSummary(
     createdAt: row.created_at,
     lastActiveAt: row.last_active_at,
   };
+}
+
+/**
+ * Checks the display name of a box from a request.
+ *
+ * @param name The name from the request.
+ * @returns The name without the surrounding whitespace.
+ * @throws {HttpError} A 400 for an empty name or a name of more than 100 characters.
+ */
+function boxName(name: string | undefined): string {
+  const trimmed = name?.trim();
+  if (!trimmed) throw new HttpError(400, 'name is required');
+  if (trimmed.length > 100) throw new HttpError(400, 'name must be 100 characters or fewer');
+  return trimmed;
 }
 
 /**

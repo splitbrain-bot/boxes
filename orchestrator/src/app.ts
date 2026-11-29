@@ -32,6 +32,7 @@ import {
   backgroundStopBody,
   boxAgentSetsBody,
   boxEgressProfileBody,
+  boxNameBody,
   createAgentSetBody,
   createBoxBody,
   createEgressProfileBody,
@@ -719,6 +720,12 @@ export function buildApp(cfg: Config, db: Db, opts: BuildOptions = {}): Orchestr
     // The review service caches data for each box, so it forgets the deleted box.
     review.forget(id);
     return reply.code(204).send();
+  });
+
+  app.put('/api/boxes/:id/name', async (req) => {
+    const { id } = req.params as { id: string };
+    const body = parseBody(boxNameBody, req.body);
+    return manager.rename(id, body.name);
   });
 
   app.put('/api/boxes/:id/agent-sets', async (req) => {
