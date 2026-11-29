@@ -53,6 +53,11 @@ export const createBoxBody = z.object({
   thread: threadOptions.optional(),
 });
 
+/** The body of PUT /api/boxes/:id/name, with the new name of the box. */
+export const boxNameBody = z.object({
+  name: z.string(),
+});
+
 /**
  * The body of PUT /api/boxes/:id/egress-profile, with the profile of the box
  * or null for the default profile.

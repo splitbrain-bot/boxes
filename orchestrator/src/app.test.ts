@@ -1156,6 +1156,42 @@ test('a box changes its egress profile, and moves to the default when its profil
   );
 });
 
+test('a box is renamed over the API', async () => {
+  insertBox('abc123');
+  fakeDocker();
+
+  const renamed = await orchestrator.app.inject({
+    method: 'PUT',
+    url: '/api/boxes/abc123/name',
+    payload: { name: '  new name  ' },
+  });
+  assert.equal(renamed.statusCode, 200);
+  assert.equal(renamed.json().name, 'new name');
+  const list = await orchestrator.app.inject({ url: '/api/boxes' });
+  assert.deepEqual(
+    (list.json() as Array<{ name: string }>).map((b) => b.name),
+    ['new name'],
+  );
+
+  for (const name of [' ', 'x'.repeat(101)]) {
+    const refused = await orchestrator.app.inject({
+      method: 'PUT',
+      url: '/api/boxes/abc123/name',
+      payload: { name },
+    });
+    assert.equal(refused.statusCode, 400);
+  }
+  const after = await orchestrator.app.inject({ url: '/api/boxes/abc123' });
+  assert.equal(after.json().name, 'new name');
+
+  const missingBox = await orchestrator.app.inject({
+    method: 'PUT',
+    url: '/api/boxes/nope/name',
+    payload: { name: 'new name' },
+  });
+  assert.equal(missingBox.statusCode, 404);
+});
+
 /** The fields of a pushed policy that the tests read. */
 interface PushedPolicy {
   /** The policy of each box. */

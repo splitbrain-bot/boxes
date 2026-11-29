@@ -309,3 +309,27 @@ test('a stopped box is started from its info view, and stopped again', async () 
     await close();
   }
 });
+
+test('a box is renamed from its info view, and the list shows the new name', async () => {
+  const { page, errors, close } = await openPage(stub.url, '/boxes/e5f6a7b8/info');
+  try {
+    const field = page.getByLabel('Name');
+    const button = page.getByRole('button', { name: 'Rename' });
+    await expect.poll(() => field.isVisible()).toBe(true);
+    // The button is off while the field shows the name of the box.
+    expect(await button.isDisabled()).toBe(true);
+
+    await field.fill('a renamed box');
+    await button.click();
+    await expect
+      .poll(() => page.getByRole('heading', { name: 'a renamed box' }).isVisible())
+      .toBe(true);
+    await expect.poll(() => button.isDisabled()).toBe(true);
+
+    await page.goto(`${stub.url}/`);
+    await expect.poll(() => page.getByText('a renamed box').isVisible()).toBe(true);
+    expect(errors).toEqual([]);
+  } finally {
+    await close();
+  }
+});

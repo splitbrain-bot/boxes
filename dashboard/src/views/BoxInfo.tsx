@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { type FormEvent, useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { AgentSetPicker } from '@/components/AgentSetPicker';
 import { BackLink } from '@/components/BackLink';
@@ -10,6 +10,8 @@ import { Notice } from '@/components/Notice';
 import { StatusBadge } from '@/components/StatusBadge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import {
   Select,
   SelectContent,
@@ -62,6 +64,8 @@ export function BoxInfo() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  /** The name in the name field. Null while the field shows the name of the box. */
+  const [nameDraft, setNameDraft] = useState<string | null>(null);
   /** The named agent sets, for the picker. Null while loading or when the request failed. */
   const [agentSets, setAgentSets] = useState<AgentSetSummary[] | null>(null);
   /** The egress profiles, for the select. Null while loading or when the request failed. */
@@ -154,6 +158,16 @@ export function BoxInfo() {
   }
 
   const running = box.runtimeState === 'running';
+  const name = (nameDraft ?? box.name).trim();
+
+  /** Saves the name from the name field. */
+  const rename = async (e: FormEvent): Promise<void> => {
+    e.preventDefault();
+    await act(async () => {
+      await api.renameBox(id, name);
+      setNameDraft(null);
+    });
+  };
 
   return (
     <div className="flex flex-col gap-4">
@@ -181,7 +195,21 @@ export function BoxInfo() {
         <CardHeader>
           <CardTitle className="text-sm">Details</CardTitle>
         </CardHeader>
-        <CardContent>
+        <CardContent className="flex flex-col gap-4">
+          <form className="flex items-end gap-2" onSubmit={(e) => void rename(e)}>
+            <div className="flex min-w-0 flex-1 flex-col gap-2">
+              <Label htmlFor="box-name">Name</Label>
+              <Input
+                id="box-name"
+                value={nameDraft ?? box.name}
+                maxLength={100}
+                onChange={(e) => setNameDraft(e.target.value)}
+              />
+            </div>
+            <Button type="submit" disabled={busy || name === '' || name === box.name}>
+              Rename
+            </Button>
+          </form>
           <dl className="grid grid-cols-[7rem_1fr] gap-x-3 gap-y-2">
             <Meta label="Box" value={box.id} />
             <Meta label="ACP thread" value={box.acpSessionId ?? 'not started'} />
