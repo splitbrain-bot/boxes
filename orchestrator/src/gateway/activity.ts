@@ -133,6 +133,16 @@ export class Activity {
   }
 
   /**
+   * Marks a thread as stopped because the last prompt on it has returned. A tool call that got no final status
+   * counts as over.
+   *
+   * @param acpThreadId The adapter's id for the thread.
+   */
+  end(acpThreadId: string): void {
+    this.stop(acpThreadId);
+  }
+
+  /**
    * Reads one live `session/update` for what it says about the agent.
    *
    * The caller must not pass replayed updates, because a replay would show the agent as working while the replay
@@ -172,7 +182,8 @@ export class Activity {
    * the agent having stopped.
    *
    * A call that starts background work is dropped from the open set, because
-   * the agent does not wait for it.
+   * the agent does not wait for it. An update without a status opens no call, because the adapter also sends such
+   * updates for a call that is over, e.g., the exit of the terminal of a background command.
    *
    * @param acpThreadId The adapter's id for the thread.
    * @param call The tool call update.
@@ -180,7 +191,7 @@ export class Activity {
    */
   private track(
     acpThreadId: string,
-    call: ToolCallUpdate & { toolCallId?: string; status?: string },
+    call: ToolCallUpdate & { sessionUpdate?: string; toolCallId?: string; status?: string },
     harnessId: HarnessId,
   ): void {
     if (!call.toolCallId) return;
@@ -190,7 +201,7 @@ export class Activity {
       state.open.delete(call.toolCallId);
       return;
     }
-    state.open.add(call.toolCallId);
+    if (call.sessionUpdate === UPDATE_KIND.toolCall || call.status) state.open.add(call.toolCallId);
   }
 
   /**
