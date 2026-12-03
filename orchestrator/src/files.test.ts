@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import {
   createServer,
   type IncomingHttpHeaders,
@@ -128,6 +128,19 @@ test('a read is tried once more when the connection ended during it', async () =
   setFileServiceSpawnerForTests(spawner);
   assert.equal((await fileService('c1').read('a.txt', 100)).content, 'hello');
   assert.equal(counter.spawns, 2);
+});
+
+test('a small file is stored while a large file is sent on the same connection', async () => {
+  setFileServiceSpawnerForTests(real);
+  const files = fileService('c1');
+  await files.list('');
+  const large = files.create('', 'large.bin', Buffer.alloc(14 * 1024 * 1024, 1));
+  // The small file starts when the large file is in the connection.
+  await new Promise((resolve) => setImmediate(resolve));
+  const small = files.create('', 'small.bin', Buffer.alloc(1024 * 1024, 1));
+  assert.deepEqual(await Promise.all([large, small]), ['large.bin', 'small.bin']);
+  assert.equal(statSync(join(workspace, 'large.bin')).size, 14 * 1024 * 1024);
+  assert.equal(statSync(join(workspace, 'small.bin')).size, 1024 * 1024);
 });
 
 test('a write is not tried again', async () => {

@@ -43,6 +43,9 @@ const REQUEST_TIMEOUT_MS = 30_000;
 /** How long the walk for the disk usage may take, in milliseconds. It matches a short command in the box. */
 const SIZE_TIMEOUT_MS = RUN_TIMEOUT_MS;
 
+/** The size of one piece of a request body that is a buffer, in bytes. */
+const BODY_PIECE = 64 * 1024;
+
 /** The most bytes of a JSON reply. A full directory listing fits. */
 const MAX_JSON_REPLY = 4 * 1024 * 1024;
 
@@ -227,7 +230,7 @@ interface Request {
   query?: Record<string, string>;
   /** Extra request headers. */
   headers?: OutgoingHttpHeaders;
-  /** The body. A stream is piped, so it is never held in memory as a whole. */
+  /** The body. A stream is piped, so it is never held in memory as a whole. A buffer is sent in pieces. */
   body?: string | Buffer | Readable;
   /** The timeout in milliseconds. REQUEST_TIMEOUT_MS applies when it is absent. */
   timeoutMs?: number;
@@ -602,10 +605,13 @@ export class FileService {
         });
         stream.on('error', (err) => reject(err instanceof TimedOut ? err : new ConnectionLost()));
         stream.on('close', () => reject(new ConnectionLost()));
-        if (req.body instanceof Readable) {
-          pipeline(req.body, stream).catch(() => {});
+        // The session refuses new requests while it holds more than its memory limit, so a
+        // buffer goes to the session in pieces, as fast as the file service reads them.
+        const body = Buffer.isBuffer(req.body) ? Readable.from(pieces(req.body)) : req.body;
+        if (body instanceof Readable) {
+          pipeline(body, stream).catch(() => {});
         } else {
-          stream.end(req.body);
+          stream.end(body);
         }
       });
     } catch (err) {
@@ -703,6 +709,18 @@ export class FileService {
       // the status alone says enough
     }
     throw new FileServiceError(reply.status, message);
+  }
+}
+
+/**
+ * Cuts a buffer into pieces of at most {@link BODY_PIECE} bytes. The pieces share the memory of the buffer.
+ *
+ * @param bytes The buffer.
+ * @returns The pieces, in order.
+ */
+function* pieces(bytes: Buffer): Generator<Buffer> {
+  for (let start = 0; start < bytes.length; start += BODY_PIECE) {
+    yield bytes.subarray(start, start + BODY_PIECE);
   }
 }
 
