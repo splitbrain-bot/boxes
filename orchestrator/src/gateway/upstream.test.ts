@@ -2647,6 +2647,52 @@ test('a prompt held open for background work is not the agent still talking', as
   await prompt;
 });
 
+test('a prompt that returns ends a turn that left a tool call open', async () => {
+  let finish!: (result: unknown) => void;
+  const held = new Promise<unknown>((resolve) => {
+    finish = resolve;
+  });
+  const adapter = new FakeAdapter((msg) => {
+    if (msg.method === 'initialize') return { protocolVersion: 1, agentCapabilities: {} };
+    if (msg.method === 'session/prompt') return held;
+    return {};
+  });
+  fakeDocker(adapter);
+
+  const up = manager.upstream('s1');
+  await up.ensureStarted();
+  const watcher = fakeHandle(1, 'acp-gone');
+  up.attach(watcher);
+
+  const prompt = up.forwardRequest('session/prompt', {
+    sessionId: 'acp-gone',
+    prompt: [{ type: 'text', text: 'run the tests' }],
+  });
+  await expect.poll(() => up.threadState('acp-gone').speaking).toBe(true);
+
+  // The call gets no final status, and the turn sends no end-of-cycle update.
+  adapter.notify('session/update', {
+    sessionId: 'acp-gone',
+    update: {
+      sessionUpdate: 'tool_call',
+      toolCallId: 'toolu_1',
+      title: 'npm test',
+      status: 'in_progress',
+      _meta: { claudeCode: { toolName: 'Bash' } },
+    },
+  });
+  // A request and its answer pass the adapter after the update, so the gateway has read the update.
+  await up.forwardRequest('session/set_mode', { sessionId: 'acp-gone', modeId: 'default' });
+
+  finish({ stopReason: 'end_turn' });
+  await prompt;
+  assert.equal(up.threadState('acp-gone').speaking, false);
+  const told = watcher.told.filter(
+    (params) => typeof (params as { speaking?: unknown }).speaking === 'boolean',
+  ) as TurnStateParams[];
+  assert.equal(told.at(-1)?.speaking, false);
+});
+
 test("the adapter's own end-of-cycle update ends the turn without waiting", async () => {
   const adapter = new FakeAdapter((msg) =>
     msg.method === 'initialize' ? { protocolVersion: 1, agentCapabilities: {} } : {},

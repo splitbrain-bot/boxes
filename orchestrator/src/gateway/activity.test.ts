@@ -302,6 +302,57 @@ test('a cycle that ends with a call still open ends anyway', () => {
   assert.equal(a.speaking('t1'), false);
 });
 
+test('an update without a status does not open a finished call again', () => {
+  const { a, pass } = activity();
+  a.observe('t1', toolCall('call_1'), 'claude');
+  a.observe(
+    't1',
+    update('tool_call_update', { toolCallId: 'call_1', status: 'completed' }),
+    'claude',
+  );
+  a.observe('t1', cycleEnd(), 'claude');
+
+  // The terminal of a background command exits long after its call completed.
+  a.observe(
+    't1',
+    update('tool_call_update', {
+      toolCallId: 'call_1',
+      _meta: { terminal_exit: { terminal_id: 'call_1', exit_code: null, signal: null } },
+    }),
+    'claude',
+  );
+  assert.equal(a.speaking('t1'), true);
+  pass(QUIET);
+  assert.equal(a.speaking('t1'), false);
+});
+
+test('an update without a status leaves an open call open', () => {
+  const { a, pass } = activity();
+  a.observe('t1', toolCall('call_1'), 'claude');
+  a.observe(
+    't1',
+    update('tool_call_update', { toolCallId: 'call_1', title: 'npm test' }),
+    'claude',
+  );
+  for (let i = 0; i < 40; i++) pass(QUIET);
+  assert.equal(a.speaking('t1'), true);
+});
+
+test('the end of the prompt ends a turn that left a call open', () => {
+  const { a, pass, changes, settled } = activity();
+  a.begin('t1');
+  // The call of a failed sub agent gets no final status.
+  a.observe('t1', toolCall('call_1'), 'claude');
+  a.end('t1');
+  assert.equal(a.speaking('t1'), false);
+  for (let i = 0; i < 40; i++) pass(QUIET);
+  assert.deepEqual(changes, [
+    ['t1', true],
+    ['t1', false],
+  ]);
+  assert.deepEqual(settled, ['t1']);
+});
+
 test('the harness waking the agent starts it talking again, and ends again', () => {
   const { a, pass, changes, settled } = activity();
   a.observe('t1', update('agent_message_chunk'), 'claude');

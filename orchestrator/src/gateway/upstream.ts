@@ -1228,6 +1228,8 @@ export class UpstreamBox implements AdapterHost {
       if (isPrompt) {
         this.setTurnActive(thread, false);
         this.downstreams.endPrompt(params);
+        // A queued prompt keeps the agent at work.
+        if (!this.downstreams.isPrompting(thread)) this.activity.end(thread);
         // The settle callback of the Activity sends the idle announcement, because a prompt can stay open until the
         // turn's background subagents settle.
       }
