@@ -52,7 +52,7 @@ export const MAX_SCANNED_DIRS = 4000;
  * The maximum number of repositories that the discovery returns for one workspace. The walk stops when it
  * finds this number of candidates.
  */
-const MAX_REPOS = 32;
+const MAX_REPOS = 128;
 
 /**
  * The repositories of one workspace, with the lookup that assigns a path to
