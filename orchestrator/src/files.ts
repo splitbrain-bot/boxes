@@ -26,6 +26,8 @@ import {
   FILES_COMMAND,
   FILES_PROTOCOL_VERSION,
   type FindReposRequest,
+  type GitReply,
+  type GitRequest,
   MAX_DIR_ENTRIES,
   SIZE_HEADER,
   type StatReply,
@@ -276,6 +278,13 @@ const listReply = z.object({
 /** The shape of a repository walk. */
 const findReposReply = z.object({ paths: z.array(z.string().max(4096)) });
 
+/** The shape of the result of one git invocation. */
+const gitReply = z.object({
+  code: z.number().int().nullable(),
+  stdout: z.string(),
+  stderr: z.string(),
+});
+
 /** The shape of a stat. */
 const statReply = z.object({
   type: z.enum(['file', 'dir', 'other']),
@@ -340,6 +349,31 @@ export class FileService {
     return reply.paths
       .filter((path) => path === '' || validRelativePath(path))
       .slice(0, limits.maxRepos);
+  }
+
+  /**
+   * Runs git in one directory of the workspace.
+   *
+   * The reply comes when git ends, and git can wait for other invocations first. The request thus waits for the time
+   * limit of git in addition to REQUEST_TIMEOUT_MS. JSON escapes control characters, so the reply can be
+   * longer than the two output streams together.
+   *
+   * @param request The invocation.
+   * @returns The output and the exit code.
+   */
+  async git(request: GitRequest): Promise<GitReply> {
+    return this.retried(async () =>
+      this.json(
+        await this.send({
+          method: 'POST',
+          route: FILE_ROUTES.git,
+          body: JSON.stringify(request),
+          timeoutMs: REQUEST_TIMEOUT_MS + request.timeoutMs,
+        }),
+        gitReply,
+        4 * request.maxOutput + MAX_JSON_REPLY,
+      ),
+    );
   }
 
   /**
@@ -670,13 +704,18 @@ export class FileService {
    *
    * @param reply The reply.
    * @param schema The shape of the body.
+   * @param cap The most bytes of the body.
    * @returns The parsed body.
    * @throws FileServiceError when the status is not 200 or 201.
    * @throws Error when the body does not match the shape.
    */
-  private async json<S extends z.ZodTypeAny>(reply: Reply, schema: S): Promise<z.infer<S>> {
+  private async json<S extends z.ZodTypeAny>(
+    reply: Reply,
+    schema: S,
+    cap = MAX_JSON_REPLY,
+  ): Promise<z.infer<S>> {
     if (reply.status !== 200 && reply.status !== 201) await this.fail(reply);
-    const body = await this.body(reply, MAX_JSON_REPLY);
+    const body = await this.body(reply, cap);
     const parsed = schema.safeParse(JSON.parse(body.toString('utf8')));
     if (!parsed.success) throw new Error('the file service sent a reply of the wrong shape');
     return parsed.data;

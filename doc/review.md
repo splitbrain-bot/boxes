@@ -81,10 +81,13 @@ fails only when it resolves nowhere.
 
 ### Git runs in the box
 
-Every git invocation is a `docker exec` into the box's own container, as the box user, with a fixed argument vector
+The [file service](files.md) in the box runs every git invocation, as the `agent` account, with a fixed argument vector
 built in `review/git.ts`. The orchestrator never runs git on the workspace itself: a repository's configuration can name
 programs for git to run (a clean filter is sufficient), and in the box such a command has only the agent's own
 privileges.
+
+The file service runs at most 8 git processes at the same time. More invocations wait. An invocation that runs longer
+than 20 seconds is stopped.
 
 ### Containment
 

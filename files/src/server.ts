@@ -13,12 +13,14 @@ import {
   FILE_ROUTES,
   FILES_PROTOCOL_VERSION,
   type FindReposRequest,
+  type GitRequest,
   RAW_DIRS,
   SIZE_HEADER,
   TRUNCATED_HEADER,
   VERSION_HEADER,
 } from '../../shared/files.ts';
 import { installAgentSet } from './agentset.ts';
+import { runGit } from './git.ts';
 import {
   createUnderFreeName,
   FileError,
@@ -98,6 +100,13 @@ async function handle(
 
     case `POST ${FILE_ROUTES.findRepos}`:
       return reply(stream, 200, findRepos(roots.workspace, await findReposBody(stream)));
+
+    case `POST ${FILE_ROUTES.git}`: {
+      const request = await gitBody(stream);
+      const cancelled = new AbortController();
+      stream.on('close', () => cancelled.abort());
+      return reply(stream, 200, await runGit(roots.workspace, request, cancelled.signal));
+    }
 
     case `GET ${FILE_ROUTES.stat}`:
       return reply(stream, 200, statPath(roots.workspace, path));
@@ -188,13 +197,13 @@ function writeCondition(headers: IncomingHttpHeaders): WriteCondition {
 }
 
 /**
- * Reads and checks the limits of a repository walk from the request body.
+ * Reads a JSON request body.
  *
  * @param stream The stream of the request.
- * @returns The limits.
- * @throws {FileError} A 413 when the body is too large, and a 400 when the body is not valid limits.
+ * @returns The parsed body.
+ * @throws {FileError} A 413 when the body is too large, and a 400 when the body is not JSON.
  */
-async function findReposBody(stream: ServerHttp2Stream): Promise<FindReposRequest> {
+async function jsonBody(stream: ServerHttp2Stream): Promise<unknown> {
   const chunks: Buffer[] = [];
   let size = 0;
   for await (const chunk of stream) {
@@ -202,25 +211,69 @@ async function findReposBody(stream: ServerHttp2Stream): Promise<FindReposReques
     if (size > MAX_JSON_BODY) throw new FileError(413, 'request body too large');
     chunks.push(chunk as Buffer);
   }
-  let body: unknown;
   try {
-    body = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+    return JSON.parse(Buffer.concat(chunks).toString('utf8'));
   } catch {
     throw new FileError(400, 'invalid JSON');
   }
-  const b = body as Partial<FindReposRequest> | null;
-  const count = (n: unknown): n is number => Number.isSafeInteger(n) && (n as number) >= 0;
+}
+
+/**
+ * Checks if a value is a count: a safe integer that is not negative.
+ *
+ * @param n The value.
+ * @returns True for a count.
+ */
+function isCount(n: unknown): n is number {
+  return Number.isSafeInteger(n) && (n as number) >= 0;
+}
+
+/**
+ * Reads and checks the limits of a repository walk from the request body.
+ *
+ * @param stream The stream of the request.
+ * @returns The limits.
+ * @throws {FileError} A 413 when the body is too large, and a 400 when the body is not valid limits.
+ */
+async function findReposBody(stream: ServerHttp2Stream): Promise<FindReposRequest> {
+  const b = (await jsonBody(stream)) as Partial<FindReposRequest> | null;
   if (
     !b ||
-    !count(b.maxDepth) ||
-    !count(b.maxScanned) ||
-    !count(b.maxRepos) ||
+    !isCount(b.maxDepth) ||
+    !isCount(b.maxScanned) ||
+    !isCount(b.maxRepos) ||
     !Array.isArray(b.pruned) ||
     !b.pruned.every((name) => typeof name === 'string')
   ) {
     throw new FileError(400, 'invalid limits');
   }
   return b as FindReposRequest;
+}
+
+/**
+ * Reads and checks a git invocation from the request body.
+ *
+ * @param stream The stream of the request.
+ * @returns The invocation.
+ * @throws {FileError} A 413 when the body is too large, and a 400 when the body is not a valid invocation.
+ */
+async function gitBody(stream: ServerHttp2Stream): Promise<GitRequest> {
+  const b = (await jsonBody(stream)) as Partial<GitRequest> | null;
+  const isText = (value: unknown): boolean => typeof value === 'string' && !value.includes('\0');
+  if (
+    !b ||
+    typeof b.dir !== 'string' ||
+    !Array.isArray(b.args) ||
+    !b.args.every(isText) ||
+    typeof b.env !== 'object' ||
+    b.env === null ||
+    !Object.values(b.env).every(isText) ||
+    !isCount(b.timeoutMs) ||
+    !isCount(b.maxOutput)
+  ) {
+    throw new FileError(400, 'invalid git invocation');
+  }
+  return b as GitRequest;
 }
 
 /**

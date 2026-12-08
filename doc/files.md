@@ -8,7 +8,7 @@ runs as the `agent` account.
 
 | Feature | Operations |
 | --- | --- |
-| [Code review](review.md) | list a directory, find the repositories, read and save a file, read and write `REVIEW.md`, delete the review |
+| [Code review](review.md) | list a directory, find the repositories, run git, read and save a file, read and write `REVIEW.md`, delete the review |
 | Attachments of a [thread](threads.md) | create the attachment directory, store an attachment |
 | [Files](rest.md#files) | download a file of the workspace, the home or `/tmp` |
 | [Disk usage](storage.md#disk-usage) | measure the size of the workspace, the home and the Nix store |
@@ -45,6 +45,7 @@ same time on one connection. A download is streamed to the browser.
 | --- | --- |
 | `GET /list` | the plain files and directories of one directory, at most 2,000 |
 | `POST /find-repos` | the directories that hold a `.git`, breadth first, with the limits in the body |
+| `POST /git` | run git in one directory, with the arguments and the limits in the body, at most 8 at the same time |
 | `GET /stat` | the type and the size of one path |
 | `GET /read` | the start of one file, up to the `cap` in the query, with its hash in the `ETag` header |
 | `GET /raw` | the whole file, as a stream |

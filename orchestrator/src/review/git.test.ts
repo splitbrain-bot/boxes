@@ -5,6 +5,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, test } from 'vitest';
+import { setFileServiceSpawnerForTests } from '../files.ts';
+import { inProcessFileService } from '../files-in-process.ts';
 import {
   DIFF_PARSE_FLAGS,
   type GitResult,
@@ -247,5 +249,38 @@ describe('over a repository git really answers about', () => {
     } finally {
       rmSync(bare, { recursive: true, force: true });
     }
+  });
+});
+
+describe('the default runner', () => {
+  let dir: string;
+
+  beforeEach(() => {
+    dir = mkdtempSync(join(tmpdir(), 'boxes-git-'));
+    mkdirSync(join(dir, 'project'));
+    execFileSync('git', ['init', '-q'], { cwd: join(dir, 'project'), stdio: 'pipe' });
+    setFileServiceSpawnerForTests(
+      inProcessFileService(() => ({ workspace: dir, home: dir, nix: dir, tmp: dir })),
+    );
+  });
+
+  afterEach(() => {
+    setFileServiceSpawnerForTests(null);
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  test('runs git through the file service, in the directory of the target', async () => {
+    assert.equal(await isTopLevel(target), true);
+    assert.equal(await isTopLevel({ boxId: 'box-1', dir: '/workspace' }), false);
+  });
+
+  test('gives the output and the exit code of git', async () => {
+    const result = await git(target, ['rev-parse', '--verify', '--quiet', 'nosuchrev^{commit}']);
+    assert.deepEqual(result, { ok: false, stdout: '', stderr: '', code: 1 });
+  });
+
+  test('a directory outside the workspace answers like a git that failed', async () => {
+    const result = await git({ boxId: 'box-1', dir: '/home/agent' }, ['--version']);
+    assert.deepEqual(result, { ok: false, stdout: '', stderr: '', code: null });
   });
 });

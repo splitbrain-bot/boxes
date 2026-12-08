@@ -13,7 +13,7 @@
  * The version of this protocol. The file service sends it with every
  * response, and the orchestrator refuses a response with another version.
  */
-export const FILES_PROTOCOL_VERSION = 2;
+export const FILES_PROTOCOL_VERSION = 3;
 
 /** The response header that carries {@link FILES_PROTOCOL_VERSION}. */
 export const VERSION_HEADER = 'boxes-files-version';
@@ -37,6 +37,8 @@ export const FILE_ROUTES = {
   list: '/list',
   /** POST: the directories that hold a `.git`, from a {@link FindReposRequest}, as a {@link FindReposReply}. */
   findRepos: '/find-repos',
+  /** POST: runs git in one directory of the workspace, from a {@link GitRequest}, as a {@link GitReply}. */
+  git: '/git',
   /** GET: the type and the size of one path, as a {@link StatReply}. */
   stat: '/stat',
   /**
@@ -124,6 +126,30 @@ export interface FindReposRequest {
 export interface FindReposReply {
   /** The directories that hold a `.git` file or directory, breadth first. */
   paths: string[];
+}
+
+/** The body of {@link FILE_ROUTES.git}: one git invocation. */
+export interface GitRequest {
+  /** The directory that git runs in, relative to the workspace. */
+  dir: string;
+  /** The arguments of git. */
+  args: string[];
+  /** The variables to add to the environment of git. */
+  env: Record<string, string>;
+  /** The time in milliseconds that git can run before the file service stops it. */
+  timeoutMs: number;
+  /** The maximum number of bytes kept of each output stream. */
+  maxOutput: number;
+}
+
+/** The reply of {@link FILE_ROUTES.git}. */
+export interface GitReply {
+  /** The exit code, or null when there is none, for example when git was stopped or did not start. */
+  code: number | null;
+  /** The standard output of git, decoded as UTF-8. */
+  stdout: string;
+  /** The standard error of git, decoded as UTF-8. */
+  stderr: string;
 }
 
 /** The reply of {@link FILE_ROUTES.stat}. */

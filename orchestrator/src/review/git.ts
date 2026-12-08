@@ -1,5 +1,7 @@
+import { posix } from 'node:path';
+import { fileService } from '../files.ts';
 import { log } from '../log.ts';
-import { runtime } from '../runtime/runtime.ts';
+import { WORKSPACE_DIR } from '../runtime/runtime.ts';
 
 /** A box and the workspace in it, where the review runs git. */
 export interface GitBox {
@@ -80,7 +82,7 @@ export function gitArgv(args: string[]): string[] {
   return ['git', ...gitFlags(), ...sub];
 }
 
-/** The time in milliseconds that one git invocation can run before the runtime stops it. */
+/** The time in milliseconds that one git invocation can run before the file service stops it. */
 const TIMEOUT_MS = 20_000;
 
 /** The most bytes kept of each output stream of one git invocation. */
@@ -100,7 +102,7 @@ export interface GitResult {
 
 /**
  * A function that runs one git command line and returns its result. Tests
- * replace the default runner with one that needs no runtime.
+ * replace the default runner with one that needs no box.
  *
  * @param target The box and the directory to run git in.
  * @param argv The command line.
@@ -114,7 +116,7 @@ export type GitRunner = (
 ) => Promise<GitResult>;
 
 /**
- * The default runner. The runtime runs the command in the box as the agent user.
+ * The default runner. The file service of the box runs the command as the agent user.
  *
  * The configuration of a repository can make git run commands, for example a clean
  * filter on `diff` or an fsmonitor hook on `status`. In the box, such a command
@@ -126,23 +128,20 @@ export type GitRunner = (
  * @param env The variables to add to the environment.
  * @returns The result of git.
  */
-const inBoxContainer: GitRunner = async (target, argv, env) => {
-  const result = await runtime().run(target.boxId, argv, {
-    workingDir: target.dir,
+const inFileService: GitRunner = async (target, argv, env) => {
+  const result = await fileService(target.boxId).git({
+    dir: posix.relative(WORKSPACE_DIR, target.dir),
+    // The file service starts git itself, so the request has only the arguments.
+    args: argv.slice(1),
     env,
     timeoutMs: TIMEOUT_MS,
     maxOutput: MAX_OUTPUT,
   });
-  return {
-    ok: result.code === 0,
-    stdout: result.stdout,
-    stderr: result.stderr,
-    code: result.code,
-  };
+  return { ok: result.code === 0, ...result };
 };
 
 /** The runner {@link git} uses. Only tests replace it. */
-let runner: GitRunner = inBoxContainer;
+let runner: GitRunner = inFileService;
 
 /**
  * Replaces the runner that starts git.
@@ -150,7 +149,7 @@ let runner: GitRunner = inBoxContainer;
  * @param next The runner to use, or null to restore the default runner.
  */
 export function setGitRunnerForTests(next: GitRunner | null): void {
-  runner = next ?? inBoxContainer;
+  runner = next ?? inFileService;
 }
 
 /**

@@ -62,7 +62,7 @@ export class FileError extends Error {
  * @throws {FileError} A 400 for a malformed path, a 404 for a missing path, and a 403 for a path that leaves the root
  *   or ends in a link.
  */
-function resolved(root: string, relPath: string, mustExist = true): string {
+export function resolved(root: string, relPath: string, mustExist = true): string {
   return pathOf(resolveInRoot(root, relPath, mustExist), relPath);
 }
 
