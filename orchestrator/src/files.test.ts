@@ -169,7 +169,7 @@ test('a file service of another version is refused, naming both versions', async
   await assert.rejects(fileService('c1').list(''), (err: unknown) => {
     assert.ok(err instanceof HttpError);
     assert.equal(err.statusCode, 409);
-    assert.match(err.message, /version 0, but the orchestrator needs version 2/);
+    assert.match(err.message, /version 0, but the orchestrator needs version 3/);
     return true;
   });
 });

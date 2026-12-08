@@ -179,8 +179,8 @@ export class ReviewService {
   /**
    * Gives the git snapshot of a review.
    *
-   * The method reuses the held snapshot, because each git call is an exec into the
-   * box. It takes a new snapshot and waits for it when `fresh` is true or when no
+   * The method reuses the held snapshot, because a snapshot runs git in every
+   * repository. It takes a new snapshot and waits for it when `fresh` is true or when no
    * snapshot is held. When {@link ReviewService.SNAPSHOT_MS} has passed, it returns
    * the held snapshot and takes a new one in the background, so the request does
    * not wait for git.

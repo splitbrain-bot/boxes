@@ -218,6 +218,114 @@ describe('find-repos', () => {
   });
 });
 
+/**
+ * Builds the body of a git request with a long time limit and a large output cap.
+ *
+ * @param args The arguments of git.
+ * @param extra The fields that replace the defaults.
+ * @returns The body.
+ */
+function gitRequest(args: string[], extra: Record<string, unknown> = {}): string {
+  return JSON.stringify({ dir: '', args, env: {}, timeoutMs: 10_000, maxOutput: 1024, ...extra });
+}
+
+/**
+ * Builds the arguments that make git run a shell command, through an alias.
+ *
+ * @param command The shell command.
+ * @returns The arguments of git.
+ */
+function shell(command: string): string[] {
+  return ['-c', `alias.run=!${command}`, 'run'];
+}
+
+describe('git', () => {
+  test('runs git in a directory of the workspace, with the variables of the request', async () => {
+    mkdirSync(join(workspace, 'repo'));
+    const body = gitRequest(shell('pwd; echo $GREETING; echo problem >&2'), {
+      dir: 'repo',
+      env: { GREETING: 'hello' },
+    });
+    const reply = await request('POST', FILE_ROUTES.git, body);
+    assert.equal(reply.status, 200);
+    assert.deepEqual(json(reply), {
+      code: 0,
+      stdout: `${join(workspace, 'repo')}\nhello\n`,
+      stderr: 'problem\n',
+    });
+  });
+
+  test('gives the exit code of a git that fails', async () => {
+    const reply = json(await request('POST', FILE_ROUTES.git, gitRequest(['status']))) as {
+      code: number;
+      stderr: string;
+    };
+    assert.equal(reply.code, 128);
+    assert.match(reply.stderr, /not a git repository/);
+  });
+
+  test('keeps the output up to the cap', async () => {
+    const body = gitRequest(shell('echo 123456789'), { maxOutput: 4 });
+    const reply = json(await request('POST', FILE_ROUTES.git, body));
+    assert.deepEqual(reply, { code: 0, stdout: '1234', stderr: '' });
+  });
+
+  test('stops a git that runs longer than the time limit', async () => {
+    const started = Date.now();
+    const body = gitRequest(shell('exec sleep 5'), { timeoutMs: 100 });
+    const reply = json(await request('POST', FILE_ROUTES.git, body)) as { code: number | null };
+    assert.equal(reply.code, null);
+    assert.ok(Date.now() - started < 3000);
+  });
+
+  test('runs at most 8 gits at the same time', async () => {
+    const log = join(dir, 'log');
+    const body = gitRequest(shell(`echo start >> ${log}; sleep 0.3; echo end >> ${log}`));
+    await Promise.all(Array.from({ length: 12 }, () => request('POST', FILE_ROUTES.git, body)));
+    let running = 0;
+    let most = 0;
+    for (const line of readFileSync(log, 'utf8').trim().split('\n')) {
+      running += line === 'start' ? 1 : -1;
+      most = Math.max(most, running);
+    }
+    assert.equal(most, 8);
+  });
+
+  test('stops the git of a cancelled request', async () => {
+    const streams = Array.from({ length: 8 }, () => {
+      const stream = session.request({ ':method': 'POST', ':path': FILE_ROUTES.git });
+      stream.on('error', () => {});
+      stream.end(gitRequest(shell('exec sleep 5')));
+      return stream;
+    });
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    for (const stream of streams) stream.close();
+
+    const started = Date.now();
+    const reply = json(await request('POST', FILE_ROUTES.git, gitRequest(['--version']))) as {
+      code: number;
+    };
+    assert.equal(reply.code, 0);
+    assert.ok(Date.now() - started < 3000);
+  });
+
+  test('refuses a directory outside the workspace', async () => {
+    const body = gitRequest(['--version'], { dir: '../home' });
+    assert.equal((await request('POST', FILE_ROUTES.git, body)).status, 400);
+  });
+
+  test('refuses a file as the directory', async () => {
+    put('a.txt', 'abc');
+    const body = gitRequest(['--version'], { dir: 'a.txt' });
+    assert.equal((await request('POST', FILE_ROUTES.git, body)).status, 400);
+  });
+
+  test('refuses an invocation of the wrong shape', async () => {
+    const reply = await request('POST', FILE_ROUTES.git, JSON.stringify({ dir: '', args: 'x' }));
+    assert.equal(reply.status, 400);
+  });
+});
+
 describe('stat', () => {
   test('gives the type and the size', async () => {
     put('a.txt', 'abc');
