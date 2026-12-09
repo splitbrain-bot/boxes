@@ -122,6 +122,8 @@ export interface StubGateway {
   prompts: string[];
   /** The content blocks of each prompt, including those without text. */
   promptBlocks: PromptBlock[][];
+  /** Texts of the steers that the stub added to a running turn, across every thread. */
+  steers: string[];
   /** Notifications the stub received, in order, such as session/cancel. */
   notifications: Array<{ method: string; params: Record<string, unknown> }>;
   /**
@@ -242,6 +244,7 @@ export function attachStubGateway(
   let nextThread = 2;
   const prompts: string[] = [];
   const promptBlocks: PromptBlock[][] = [];
+  const steers: string[] = [];
   /** Every notification received, which is how a test sees session/cancel. */
   const notifications: Array<{ method: string; params: Record<string, unknown> }> = [];
   /** Set while a prompt is held open, so the test can end the turn. */
@@ -492,6 +495,19 @@ export function attachStubGateway(
         }
       }
 
+      case '_session/steering': {
+        // Like the adapters, a steer without a running turn is left to a session/prompt of the browser.
+        const onThread = String(params(msg).sessionId ?? pinned);
+        if (!running.has(onThread))
+          return reply({ outcome: 'promptRequired', reason: 'noRunningTurn' });
+        const blocks = (params(msg).prompt ?? []) as PromptBlock[];
+        steers.push(blocks.map((b) => b.text ?? '').join(''));
+        for (const content of blocks) {
+          emit({ sessionUpdate: 'user_message_chunk', content } as ThreadUpdate, onThread);
+        }
+        return reply({ outcome: 'injected' });
+      }
+
       default:
         return reply({});
     }
@@ -614,6 +630,7 @@ export function attachStubGateway(
     script,
     prompts,
     promptBlocks,
+    steers,
     notifications,
     attached: () => sockets.size,
     newThread: () => mint(null),

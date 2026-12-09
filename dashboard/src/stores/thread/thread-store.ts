@@ -581,6 +581,36 @@ export class ThreadStore {
     }
   }
 
+  /**
+   * Gives a prompt to the agent while it works, without a stop of the running turn.
+   *
+   * The adapter adds the prompt to the running turn. When the turn has ended in the meantime, the prompt starts a
+   * turn of its own.
+   *
+   * @param blocks The content blocks of the prompt.
+   * @throws {Error} When the store has no connection or no ACP thread, or when a request fails.
+   */
+  async steer(blocks: readonly ContentBlock[]): Promise<void> {
+    const client = this.client;
+    if (!client) throw new Error('not connected');
+    const sessionId = client.sessionId;
+    if (!sessionId) throw new Error('no ACP thread yet');
+    if (blocks.length === 0) return;
+
+    let outcome: unknown;
+    try {
+      ({ outcome } = await client.request<{ outcome?: unknown }>(ACP_METHOD.sessionSteering, {
+        sessionId,
+        prompt: blocks,
+        _meta: { steering: { idleBehavior: 'promptRequired' } },
+      }));
+    } catch (err) {
+      this.emit({ error: (err as Error).message });
+      throw err;
+    }
+    if (outcome !== 'injected') await this.send(blocks);
+  }
+
   /** Cancels the running turn. The prompt request then resolves by itself. */
   cancel(): void {
     const client = this.client;

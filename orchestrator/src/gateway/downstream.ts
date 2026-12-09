@@ -23,6 +23,7 @@ const raw = <T = unknown>(params: unknown): T => params as T;
 const FORWARDED_REQUESTS = [
   ACP_METHOD.sessionLoad,
   ACP_METHOD.sessionPrompt,
+  ACP_METHOD.sessionSteering,
   ACP_METHOD.sessionList,
   ACP_METHOD.sessionSetMode,
   ACP_METHOD.sessionSetModel,

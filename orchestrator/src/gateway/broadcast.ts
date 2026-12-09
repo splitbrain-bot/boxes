@@ -296,10 +296,7 @@ export class Broadcast {
   }
 
   /**
-   * Echoes a prompt to the browsers watching its thread and to the log, and
-   * counts it as in flight.
-   *
-   * ACP does not require the adapter to echo a prompt live.
+   * Echoes a prompt and counts it as in flight.
    *
    * @param params The params of the `session/prompt` request.
    */
@@ -310,6 +307,19 @@ export class Broadcast {
     this.promptsInFlight.set(thread, before + 1);
     // Only the first prompt in flight starts a turn.
     if (before === 0) this.threadState(thread);
+    this.echoPrompt(params);
+  }
+
+  /**
+   * Echoes a prompt to the browsers watching its thread and to the log.
+   *
+   * ACP does not require the adapter to echo a prompt live.
+   *
+   * @param params The params of a `session/prompt` or `_session/steering` request.
+   */
+  echoPrompt(params: unknown): void {
+    const thread = threadOf(params);
+    if (!thread) return;
     const blocks = (params as { prompt?: unknown })?.prompt;
     if (!Array.isArray(blocks)) return;
     for (const content of blocks) {

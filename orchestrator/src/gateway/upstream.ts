@@ -1172,10 +1172,12 @@ export class UpstreamBox implements AdapterHost {
 
     const thread = threadOf(params);
     const isPrompt = method === ACP_METHOD.sessionPrompt && thread !== undefined;
+    const isSteer = method === ACP_METHOD.sessionSteering && thread !== undefined;
     const isLoad = method === ACP_METHOD.sessionLoad && thread !== undefined && from !== undefined;
 
     // A turn would mix its updates into the replay.
-    if (isPrompt && this.downstreams.isRelaying(thread)) throw new Error(HISTORY_LOADING);
+    if ((isPrompt || isSteer) && this.downstreams.isRelaying(thread))
+      throw new Error(HISTORY_LOADING);
     if (isPrompt) {
       // The first prompt gives a fork its own transcript, so a restart loads
       // it rather than branching the source again.
@@ -1209,6 +1211,10 @@ export class UpstreamBox implements AdapterHost {
         : null;
     try {
       const result = await conn.request(method, params);
+      // Any other outcome leaves the prompt to a `session/prompt` of the browser, which echoes it then.
+      if (isSteer && (result as { outcome?: unknown } | null)?.outcome === 'injected') {
+        this.downstreams.echoPrompt(params);
+      }
       // Recorded here too, because the adapter need not send a current_mode_update for a requested change. The row
       // takes the log's mode, because a current_mode_update for a fallback mode has replaced the requested one there.
       if (thread !== undefined && typeof modeId === 'string') {

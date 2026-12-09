@@ -32,6 +32,8 @@ export const ACP_METHOD = {
   sessionDelete: 'session/delete',
   /** Sends a prompt and runs a turn. */
   sessionPrompt: 'session/prompt',
+  /** Adds a prompt to the running turn. The adapters offer it as an extension of ACP. */
+  sessionSteering: '_session/steering',
   /** Stops the running turn. It is a notification and gets no answer. */
   sessionCancel: 'session/cancel',
   /** Sets a conversation to one of the modes that the adapter advertises. */
