@@ -645,6 +645,61 @@ test('a prompt with nothing to name a thread after leaves it on its ordinal', as
   assert.equal(thread('t1').title, null);
 });
 
+/**
+ * An adapter that answers every steer with one outcome.
+ *
+ * @param outcome The outcome of the `_session/steering` answer.
+ * @returns The stand-in.
+ */
+function steeringAdapter(outcome: string): FakeAdapter {
+  return new FakeAdapter((msg) => {
+    if (msg.method === 'initialize') return { protocolVersion: 1, agentCapabilities: {} };
+    if (msg.method === '_session/steering') return { outcome };
+    return {};
+  });
+}
+
+/**
+ * The texts of the user messages a browser was sent, in order.
+ *
+ * @param told The notifications the browser was sent.
+ * @returns The texts.
+ */
+function userTexts(told: unknown[]): string[] {
+  return told
+    .map((p) => (p as { update?: { sessionUpdate?: string; content?: { text?: string } } }).update)
+    .filter((u) => u?.sessionUpdate === 'user_message_chunk')
+    .map((u) => String(u?.content?.text));
+}
+
+test('a steer is echoed once the adapter adds it to the running turn', async () => {
+  fakeDocker(steeringAdapter('injected'));
+  const up = manager.upstream('s1');
+  const reader = fakeHandle(1, 'acp-gone');
+  up.attach(reader);
+  await up.ensureStarted();
+
+  await up.forwardRequest('_session/steering', {
+    sessionId: 'acp-gone',
+    prompt: [{ type: 'text', text: 'also check the tests' }],
+  });
+  assert.deepEqual(userTexts(reader.told), ['also check the tests']);
+});
+
+test('a steer without a running turn is not echoed, because the browser sends it as a prompt', async () => {
+  fakeDocker(steeringAdapter('promptRequired'));
+  const up = manager.upstream('s1');
+  const reader = fakeHandle(1, 'acp-gone');
+  up.attach(reader);
+  await up.ensureStarted();
+
+  await up.forwardRequest('_session/steering', {
+    sessionId: 'acp-gone',
+    prompt: [{ type: 'text', text: 'also check the tests' }],
+  });
+  assert.deepEqual(userTexts(reader.told), []);
+});
+
 test('a new thread is minted, recorded and becomes the latest', async () => {
   const adapter = new FakeAdapter((msg) => {
     if (msg.method === 'initialize') return { protocolVersion: 1, agentCapabilities: {} };

@@ -25,6 +25,8 @@ class FakeClient {
   private readonly held: Array<(v: unknown) => void> = [];
   /** True to hold every request open until `settle`. */
   hold = false;
+  /** The answer to a request by its method. Other requests get an empty object. */
+  answers: Record<string, unknown> = {};
   /** The message every request fails with, or null. */
   fail: string | null = null;
   /** True once the store has disposed the client. */
@@ -74,13 +76,13 @@ class FakeClient {
    *
    * @param method The JSON-RPC method.
    * @param params The params of the request.
-   * @returns The answer, which is an empty object.
+   * @returns The answer from `answers`, or an empty object.
    */
   request(method: string, params: unknown): Promise<unknown> {
     this.requests.push({ method, params });
     if (this.fail) return Promise.reject(new Error(this.fail));
     if (this.hold) return new Promise((resolve) => this.held.push(resolve));
-    return Promise.resolve({});
+    return Promise.resolve(this.answers[method] ?? {});
   }
 
   /** Finishes the oldest held request. */
@@ -264,6 +266,40 @@ test("a prompt of this browser's own does not claim the agent is talking", async
   assert.equal(store.getSnapshot().isRunning, true);
   client.handlers.onTurnState(threadState());
   assert.equal(store.getSnapshot().isRunning, false);
+});
+
+test('a steer that the adapter adds to the running turn sends no prompt', async () => {
+  const { store, client } = makeStore((c) => {
+    c.answers['_session/steering'] = { outcome: 'injected' };
+  });
+
+  await store.steer([{ type: 'text', text: 'also check the tests' }]);
+  assert.deepEqual(client.requests, [
+    {
+      method: '_session/steering',
+      params: {
+        sessionId: 'acp-1',
+        prompt: [{ type: 'text', text: 'also check the tests' }],
+        _meta: { steering: { idleBehavior: 'promptRequired' } },
+      },
+    },
+  ]);
+});
+
+test('a steer after the end of the turn is sent as a prompt', async () => {
+  const { store, client } = makeStore((c) => {
+    c.answers['_session/steering'] = { outcome: 'promptRequired', reason: 'noRunningTurn' };
+  });
+
+  await store.steer([{ type: 'text', text: 'also check the tests' }]);
+  assert.deepEqual(
+    client.requests.map((r) => r.method),
+    ['_session/steering', 'session/prompt'],
+  );
+  assert.deepEqual(client.requests[1]!.params, {
+    sessionId: 'acp-1',
+    prompt: [{ type: 'text', text: 'also check the tests' }],
+  });
 });
 
 test("the gateway's turn state runs the thread a browser did not prompt", () => {

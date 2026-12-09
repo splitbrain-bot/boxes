@@ -603,7 +603,8 @@ const ComposerAction: FC = () => {
             </ComposerPrimitive.StopDictation>
           </AuiIf>
         </AuiIf>
-        <AuiIf condition={(s) => !s.thread.isRunning}>
+        {/* Boxes edit: while the agent works, a draft turns the stop button into the send button, which steers. */}
+        <AuiIf condition={(s) => !s.thread.isRunning || !s.composer.isEmpty}>
           <ComposerPrimitive.Send asChild>
             <TooltipIconButton
               tooltip="Send message"
@@ -618,7 +619,7 @@ const ComposerAction: FC = () => {
             </TooltipIconButton>
           </ComposerPrimitive.Send>
         </AuiIf>
-        <AuiIf condition={(s) => s.thread.isRunning}>
+        <AuiIf condition={(s) => s.thread.isRunning && s.composer.isEmpty}>
           <ComposerPrimitive.Cancel asChild>
             <Button
               type="button"

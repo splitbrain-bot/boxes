@@ -1,6 +1,7 @@
 import {
   type AppendMessage,
   AssistantRuntimeProvider,
+  type ExternalThreadQueueAdapter,
   INTERNAL,
   useExternalStoreRuntime,
 } from '@assistant-ui/react';
@@ -259,6 +260,24 @@ export function BoxThread() {
   );
 
   /**
+   * Lets the composer send while the agent works. The runtime hands a send to the queue: one during a turn steers the
+   * agent, and any other one is a prompt. The queue itself holds nothing, because the adapter keeps the order.
+   */
+  const queue = useMemo<ExternalThreadQueueAdapter>(() => {
+    // The store shows the error of a failed send.
+    const ignore = () => {};
+    return {
+      items: [],
+      steerItems: [],
+      enqueue: (message) => void onNew(message).catch(ignore),
+      steer: (message) => void store?.steer(blocksOf(message)).catch(ignore),
+      move: ignore,
+      edit: ignore,
+      remove: ignore,
+    };
+  }, [onNew, store]);
+
+  /**
    * The attachment adapter of the composer, which uploads into the workspace
    * of the box. It is rebuilt with the store, so a failed upload reports to the
    * current store.
@@ -294,6 +313,7 @@ export function BoxThread() {
     // A prompt would mix its turn into the replay of the full history.
     isSendDisabled: !store || state.connection !== 'ready' || state.loadingHistory,
     onNew,
+    queue,
     onCancel: async () => store?.cancel(),
     onRefetchThread: async () => store?.refetch(),
     adapters: { attachments: attachmentAdapter },

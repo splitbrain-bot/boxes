@@ -340,6 +340,47 @@ test('a second tab sees updates live', async () => {
   }
 });
 
+test('a message typed while the agent works steers it, and an empty draft keeps the stop button', async () => {
+  await start({
+    prompts: [{ match: () => true, updates: reply('Working on it…'), hold: true }],
+  });
+
+  const { page, errors, close } = await openPage(
+    stub.url,
+    `/boxes/${BOX.id}/threads/${BOX.threadId}`,
+  );
+  try {
+    await expect.poll(() => page.getByText('connected').isVisible()).toBe(true);
+    const input = page.getByLabel('Message input');
+    await input.fill('take your time');
+    await input.press('Control+Enter');
+
+    const cancel = page.getByLabel('Stop generating');
+    const send = page.getByLabel('Send message');
+    await expect.poll(() => cancel.isVisible()).toBe(true);
+
+    // A draft turns the stop button into the send button.
+    await input.fill('also check the tests');
+    await expect.poll(() => send.isVisible()).toBe(true);
+    expect(await cancel.count()).toBe(0);
+
+    await send.click();
+    // The message goes into the running turn, not into a new prompt.
+    await expect.poll(() => stub.gateway.steers).toEqual(['also check the tests']);
+    expect(stub.gateway.prompts).toEqual(['take your time']);
+    await expect.poll(() => page.getByText('also check the tests').isVisible()).toBe(true);
+
+    // The empty draft brings the stop button back, and the turn still runs.
+    await expect.poll(() => cancel.isVisible()).toBe(true);
+    stub.gateway.release();
+    await expect.poll(() => send.isVisible()).toBe(true);
+
+    expect(errors).toEqual([]);
+  } finally {
+    await close();
+  }
+});
+
 test('cancelling stops the run state', async () => {
   await start({
     prompts: [{ match: () => true, updates: reply('Working on it…'), hold: true }],
