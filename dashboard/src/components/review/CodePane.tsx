@@ -6,10 +6,24 @@ import { cn } from '@/lib/utils';
 import type { ReviewAnnotation, ReviewLineChange } from '../../../../shared/types.ts';
 import { recallScroll, rememberScroll } from '../../stores/review.ts';
 
-/** The gutter bar class and row background class for each kind of changed line. */
-export const CHANGE: Record<ReviewLineChange, { bar: string; row: string }> = {
-  added: { bar: 'bg-ok', row: 'bg-ok/8' },
-  modified: { bar: 'bg-warn', row: 'bg-warn/8' },
+/**
+ * The gutter bar class, the row background class and the gutter background class
+ * for each kind of changed line.
+ *
+ * The gutter background is the row tint over the page background, but opaque,
+ * because the code scrolls under the sticky gutter.
+ */
+export const CHANGE: Record<ReviewLineChange, { bar: string; row: string; gutter: string }> = {
+  added: {
+    bar: 'bg-ok',
+    row: 'bg-ok/8',
+    gutter: 'bg-[color:color-mix(in_srgb,var(--color-ok)_8%,var(--color-background))]',
+  },
+  modified: {
+    bar: 'bg-warn',
+    row: 'bg-warn/8',
+    gutter: 'bg-[color:color-mix(in_srgb,var(--color-warn)_8%,var(--color-background))]',
+  },
 };
 
 /**
@@ -187,7 +201,7 @@ export function CodePane({
       className={cn(
         // 16px on a phone, because Safari zooms the page when a smaller control
         // takes focus. Both modes use the same size, so a switch moves nothing.
-        'min-h-0 flex-1 overflow-auto font-mono text-[16px] leading-[1.55] md:text-[13px]',
+        '@container min-h-0 flex-1 overflow-auto font-mono text-[16px] leading-[1.55] md:text-[13px]',
         wrapped || tooLong ? 'overflow-x-hidden' : 'overflow-x-auto',
       )}
     >
@@ -201,7 +215,9 @@ export function CodePane({
         </>
       ) : (
         <div
-          className={cn('relative min-w-full', editing && 'pb-[1.55em]')}
+          // Unwrapped, every row is as wide as the longest line, so the row
+          // backgrounds reach the end and the sticky gutter stays in view.
+          className={cn('relative min-w-full', !wrapped && 'w-max', editing && 'pb-[1.55em]')}
           style={{ '--review-gutter': gutterWidth(digits) } as React.CSSProperties}
         >
           {firstDeletion !== undefined && !editing ? (
@@ -361,8 +377,10 @@ const Row = memo(function Row({
         <DeletionMarker hunkIndex={deletionHunk} onShowHunk={onShowHunk} />
       ) : null}
 
+      {/* As wide as the pane and sticky, so a card stays readable when the
+          code scrolls sideways. */}
       {under ? (
-        <div className="grid grid-cols-[auto_1fr]">
+        <div className="sticky left-0 grid w-[100cqw] grid-cols-[auto_1fr]">
           <span aria-hidden style={{ width: GUTTER }} />
           <div className="min-w-0 px-2 py-1.5">{under}</div>
         </div>
@@ -440,8 +458,8 @@ function Gutter({
     'sticky left-0 z-10 flex select-none items-stretch gap-1 overflow-hidden border-r bg-background pr-1.5 pl-2 text-right text-muted-foreground',
     'min-h-[1.55em] py-0',
     hunkIndex !== undefined && 'hover:bg-accent hover:text-accent-foreground',
-    change && CHANGE[change].row,
-    active && 'bg-primary/8',
+    change && CHANGE[change].gutter,
+    active && 'bg-[color:color-mix(in_srgb,var(--color-primary)_8%,var(--color-background))]',
   );
   const style = { width: GUTTER };
   const inside = (
