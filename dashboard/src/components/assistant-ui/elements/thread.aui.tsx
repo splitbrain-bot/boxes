@@ -627,6 +627,8 @@ const ComposerAction: FC = () => {
               size="icon"
               className="aui-composer-cancel size-7 rounded-full"
               aria-label="Stop generating"
+              // Boxes edit: a tooltip names the icon.
+              title="Stop generating"
             >
               <SquareIcon className="aui-composer-cancel-icon size-3.5 fill-current" />
             </Button>

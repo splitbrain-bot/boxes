@@ -54,6 +54,7 @@ export function AgentSetPicker({
                 variant="ghost"
                 size="icon"
                 aria-label={`Remove ${s.name}`}
+                title={`Remove ${s.name}`}
                 disabled={disabled}
                 onClick={() => onChange(value.filter((setId) => setId !== s.id))}
               >

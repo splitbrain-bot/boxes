@@ -143,6 +143,7 @@ export function BackgroundBar({
                     <button
                       type="button"
                       aria-label={`Stop ${process.command}`}
+                      title={`Stop ${process.command}`}
                       onClick={() => setConfirming(process)}
                       className="inline-flex shrink-0 items-center rounded-md px-1 py-0.5 hover:bg-accent hover:text-accent-foreground"
                     >

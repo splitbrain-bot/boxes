@@ -437,6 +437,8 @@ function ImageZoom({
               ref={closeRef}
               type="button"
               aria-label="Close zoomed image"
+              // Boxes edit: a tooltip names the icon.
+              title="Close zoomed image"
               onClick={(e) => {
                 e.stopPropagation();
                 handleClose();

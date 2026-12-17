@@ -107,7 +107,7 @@ export function AgentSetEditor() {
   if (!set) {
     return (
       <div className="flex flex-col gap-4">
-        <BackLink up={up} label="Agent configuration" />
+        <BackLink up={up} label="Agent sets" />
         {error ? <Notice className="rounded-md border px-3 py-2">{error}</Notice> : <Loading />}
       </div>
     );
@@ -118,7 +118,7 @@ export function AgentSetEditor() {
 
   return (
     <div className="flex flex-col gap-4">
-      <BackLink up={up} label="Agent configuration" />
+      <BackLink up={up} label="Agent sets" />
 
       <h1 className="text-xl font-semibold">{set.name}</h1>
 
@@ -362,6 +362,7 @@ function ItemSection({
             variant="ghost"
             size="icon"
             aria-label={`Edit ${item.name}`}
+            title={`Edit ${item.name}`}
             disabled={busy}
             onClick={() => onEdit(item)}
           >
@@ -372,6 +373,7 @@ function ItemSection({
             variant="ghost"
             size="icon"
             aria-label={`Delete ${item.name}`}
+            title={`Delete ${item.name}`}
             className="text-danger"
             disabled={busy}
             onClick={() => onDelete(item)}
@@ -450,6 +452,7 @@ function RepoSection({
             variant="ghost"
             size="icon"
             aria-label={`Pull ${repo.url}`}
+            title={`Pull ${repo.url}`}
             disabled={busy}
             onClick={() => onPull(repo)}
           >
@@ -460,6 +463,7 @@ function RepoSection({
             variant="ghost"
             size="icon"
             aria-label={`Remove ${repo.url}`}
+            title={`Remove ${repo.url}`}
             className="text-danger"
             disabled={busy}
             onClick={() => onDelete(repo)}

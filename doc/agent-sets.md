@@ -111,7 +111,7 @@ The practical effects:
 
 ## Managing sets
 
-Sets are managed in the dashboard. The agent configuration icon on the box list opens the set list; from there, one set
+Sets are managed in the dashboard. The "Agent sets" icon on the box list opens the set list; from there, one set
 can be opened in its editor.
 
 ## Technical internals

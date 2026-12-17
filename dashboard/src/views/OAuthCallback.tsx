@@ -42,7 +42,7 @@ export function OAuthCallback() {
 
   return (
     <div className="flex flex-col gap-4">
-      <BackLink up={up} label="Agent configuration" />
+      <BackLink up={up} label="Agent sets" />
       {error ? <Notice className="rounded-md border px-3 py-2">{error}</Notice> : <Loading />}
     </div>
   );

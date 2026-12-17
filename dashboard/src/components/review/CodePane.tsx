@@ -556,6 +556,7 @@ function DeletionMarker({
         type="button"
         onClick={() => onShowHunk(hunkIndex)}
         aria-label="Show the lines deleted here"
+        title="Show the lines deleted here"
         className="sticky left-0 z-10 flex min-h-6 items-center justify-end gap-1 border-r bg-background pr-1.5 pl-2 text-danger hover:bg-accent"
         style={{ width: GUTTER }}
       >
