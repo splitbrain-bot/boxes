@@ -240,6 +240,8 @@ interface FakeManager {
   held: () => number;
   /** The number of times typing marked the box active. */
   touches: () => number;
+  /** The number of times typing went to the work log. */
+  logged: () => number;
   /** The number of calls for the exec target, which starts a stopped box. */
   targets: () => number;
 }
@@ -253,6 +255,7 @@ interface FakeManager {
 function fakeManager(opts: { fail?: string } = {}): FakeManager {
   let open = 0;
   let touches = 0;
+  let logged = 0;
   let targets = 0;
   const manager = {
     holdTerminal: () => {
@@ -264,13 +267,22 @@ function fakeManager(opts: { fail?: string } = {}): FakeManager {
     touchThrottled: () => {
       touches++;
     },
+    logWork: () => {
+      logged++;
+    },
     execTarget: async () => {
       targets++;
       if (opts.fail) throw new Error(opts.fail);
       return { boxId: 'box-1', workingDir: '/workspace' };
     },
   } as unknown as BoxManager;
-  return { manager, held: () => open, touches: () => touches, targets: () => targets };
+  return {
+    manager,
+    held: () => open,
+    touches: () => touches,
+    logged: () => logged,
+    targets: () => targets,
+  };
 }
 
 /**
@@ -324,7 +336,7 @@ test('the pty opens at the size the browser reported', async () => {
 
 test('typing reaches the pty and its output reaches the browser', async () => {
   const pty = fakeDocker();
-  const { manager, touches } = fakeManager();
+  const { manager, touches, logged } = fakeManager();
   const ws = new FakeSocket();
 
   await attach(ws, manager);
@@ -334,6 +346,7 @@ test('typing reaches the pty and its output reaches the browser', async () => {
 
   assert.equal(pty.typed(), 'ls\r');
   assert.equal(touches(), 1);
+  assert.equal(logged(), 1);
   dk.setDockerForTests(null);
 });
 

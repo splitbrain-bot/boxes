@@ -52,6 +52,7 @@ import { generateProxyToken, generateWsToken } from './secret.ts';
 import { readSettings } from './settings.ts';
 import { setUpBox } from './setup.ts';
 import type { BoxReading } from './tunnels.ts';
+import { recordAction } from './worklog.ts';
 
 /**
  * The maximum ratio of stray boxes in the runtime to rows in the boxes table.
@@ -954,6 +955,22 @@ export class BoxManager {
    */
   touch(id: string): void {
     touchBox(this.db, id);
+  }
+
+  /**
+   * Records a user action in a box without a thread, for example terminal input, in the work log. A failure writes a
+   * warning and does not stop the action.
+   *
+   * @param id The id of the box.
+   */
+  logWork(id: string): void {
+    const row = this.getRow(id);
+    if (!row || row.status === 'deleted') return;
+    try {
+      recordAction(this.db, row, null);
+    } catch (err) {
+      log.box(id).warn('cannot write the work log', { error: (err as Error).message });
+    }
   }
 
   /**

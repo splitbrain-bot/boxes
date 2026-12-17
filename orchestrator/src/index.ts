@@ -18,6 +18,7 @@ import {
   startReaper,
   startSkillRepoRefresh,
   startTunnelReconciler,
+  startWorkLogPurge,
 } from './reaper.ts';
 import { runtime } from './runtime/runtime.ts';
 import { boxScope, requestUser } from './users.ts';
@@ -245,6 +246,7 @@ async function main(): Promise<void> {
   loops.push(startCredentialRefresh(credentials, mcpOAuth));
   loops.push(startTunnelReconciler(tunnels));
   loops.push(startSkillRepoRefresh(agents));
+  loops.push(startWorkLogPurge(db, cfg));
 
   boot.markReady();
   log.info('orchestrator started');

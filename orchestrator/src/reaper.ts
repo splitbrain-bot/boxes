@@ -7,6 +7,7 @@ import type { EgressManager } from './egress.ts';
 import { log } from './log.ts';
 import type { McpOAuth } from './mcp-oauth.ts';
 import type { TunnelReconciler } from './tunnels.ts';
+import { purgeSessions } from './worklog.ts';
 
 /** The interval of the loops that run every minute, in milliseconds. */
 const TICK_MS = 60_000;
@@ -198,6 +199,21 @@ export function startCredentialRefresh(
  */
 export function startSkillRepoRefresh(agents: AgentStore): { stop: () => void } {
   return loop('skill repository refresh', TICK_MS, () => agents.pullDue());
+}
+
+/**
+ * Starts the loop that deletes the work sessions older than WORK_LOG_DAYS, and returns a handle that stops it. It
+ * runs once an hour.
+ *
+ * @param db The database.
+ * @param cfg The config.
+ * @returns The handle that stops the loop.
+ */
+export function startWorkLogPurge(db: Db, cfg: Config): { stop: () => void } {
+  return loop('work log purge', 3_600_000, async () => {
+    const deleted = purgeSessions(db, Date.now() - cfg.WORK_LOG_DAYS * 86_400_000);
+    if (deleted > 0) log.info('deleted old work sessions', { deleted });
+  });
 }
 
 /**

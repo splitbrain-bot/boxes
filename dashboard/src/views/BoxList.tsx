@@ -1,4 +1,4 @@
-import { Bot, KeyRound, Plus, Shield } from 'lucide-react';
+import { Bot, ChartColumn, KeyRound, Plus, Shield } from 'lucide-react';
 import { useEffect } from 'react';
 import { Link } from 'react-router';
 import { BoxCard } from '@/components/BoxCard';
@@ -32,6 +32,11 @@ export function BoxList() {
         </div>
         <div className="flex items-center gap-1">
           <PushToggle />
+          <Button asChild size="sm" variant="ghost">
+            <Link to="/stats" aria-label="Statistics" title="Statistics">
+              <ChartColumn />
+            </Link>
+          </Button>
           <Button asChild size="sm" variant="ghost">
             <Link to="/agents" aria-label="Agent sets" title="Agent sets">
               <Bot />

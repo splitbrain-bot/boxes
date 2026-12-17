@@ -251,6 +251,15 @@ Settings are the plain configuration of the user and hold no secrets. They hold 
 [git identity](credentials.md) the agent in a box commits as, and what each thread dialog last chose. PATCH writes the
 fields it names and answers with all of them.
 
+## Work log
+
+| Method | Path | Answer |
+| --- | --- | --- |
+| GET | `/api/work-sessions?from=<ms>&to=<ms>` | `WorkSession[]` |
+
+The answer holds the [work sessions](statistics.md) of the user that started in the range. `from` and `to` are epoch
+milliseconds. `from` is inclusive and `to` is exclusive.
+
 ## Web Push
 
 | Method | Path | Answer |

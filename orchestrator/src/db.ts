@@ -795,6 +795,27 @@ export const MIGRATIONS: string[] = [
     SELECT id, agent_set_id, 0 FROM boxes WHERE agent_set_id IS NOT NULL;
   ALTER TABLE boxes DROP COLUMN agent_set_id;
   `,
+  // Adds the work log. The rows have no foreign keys, so they stay after the box and the thread are deleted.
+  `
+  CREATE TABLE work_sessions (
+    id                  INTEGER PRIMARY KEY,
+    owner               TEXT NOT NULL,
+    box_id              TEXT NOT NULL,
+    box_name            TEXT NOT NULL,
+    thread_id           TEXT,
+    thread_title        TEXT,
+    harness             TEXT,
+    started_at          INTEGER NOT NULL,
+    last_action_at      INTEGER NOT NULL,
+    prompts             TEXT NOT NULL DEFAULT '[]',
+    input_tokens        INTEGER NOT NULL DEFAULT 0,
+    output_tokens       INTEGER NOT NULL DEFAULT 0,
+    cached_read_tokens  INTEGER NOT NULL DEFAULT 0,
+    cached_write_tokens INTEGER NOT NULL DEFAULT 0
+  );
+  CREATE INDEX idx_work_sessions_owner_time ON work_sessions(owner, started_at);
+  CREATE INDEX idx_work_sessions_box ON work_sessions(box_id, last_action_at);
+  `,
 ];
 
 /** An open database handle. */

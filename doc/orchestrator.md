@@ -56,7 +56,7 @@ directory logs the conflict and stops.
 
 ## Background loops
 
-Five loops run beside the requests. Each tick asserts a state again, so a failed tick is logged and the next tick does
+Loops run beside the requests. Each tick asserts a state again, so a failed tick is logged and the next tick does
 its work. A tick that is slower than the interval skips the next tick.
 
 | Loop | Interval | Each tick |
@@ -65,7 +65,9 @@ its work. A tick that is slower than the interval skips the next tick.
 | Proxy reconcile | 1 minute | Repairs the isolation of each running box, which attaches the egress proxy to its network again, and pushes the policy. A box with an operation in flight is skipped until the next tick. |
 | Credential refresh | 1 minute | Renews the stored access tokens before they expire. |
 | Tunnel reconcile | 1 minute | Reads the dev tunnels that the boxes host, and deletes the unused ones. |
+| Skill repository refresh | 1 minute | Removes the checkouts that no repository uses, and pulls each [skill repository](agent-sets.md) that has no pull yet or whose last pull is older than one day. |
 | Image refresh | `BOX_IMAGE_PULL_MINUTES` | Pulls `BOX_IMAGE` again. |
+| Work log purge | 1 hour | Deletes the [work sessions](statistics.md) that are older than `WORK_LOG_DAYS`. |
 
 ## Boot
 

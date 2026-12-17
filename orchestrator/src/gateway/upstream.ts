@@ -32,6 +32,7 @@ import { type Logger, log } from '../log.ts';
 import type { Notifier, NotifyKind } from '../notify.ts';
 import { boxProcesses, type ContainerProcess, killInBox } from '../processes.ts';
 import { runtime } from '../runtime/runtime.ts';
+import { addUsage, recordAction } from '../worklog.ts';
 import { Activity } from './activity.ts';
 import {
   AdapterConnection,
@@ -795,6 +796,39 @@ export class UpstreamBox implements AdapterHost {
     return row;
   }
 
+  /**
+   * Records an action of the user on a thread in the work log. A failure writes a warning and does not stop the
+   * action.
+   *
+   * @param thread The thread, or undefined when the thread is not known.
+   * @param prompt The first line of a prompt that the action sent.
+   * @returns The id of the work session, or null when nothing was recorded.
+   */
+  private logWork(thread: ThreadRow | undefined, prompt: string | null = null): number | null {
+    if (!thread) return null;
+    try {
+      return recordAction(this.db, this.row(), thread, prompt);
+    } catch (err) {
+      this.slog.warn('cannot write the work log', { error: (err as Error).message });
+      return null;
+    }
+  }
+
+  /**
+   * Adds the tokens of a turn to its work session. A failure writes a warning and does not change the answer to the
+   * prompt.
+   *
+   * @param sessionId The id of the work session.
+   * @param usage The `usage` of the adapter's answer to the prompt.
+   */
+  private logUsage(sessionId: number, usage: unknown): void {
+    try {
+      addUsage(this.db, sessionId, usage);
+    } catch (err) {
+      this.slog.warn('cannot write the work log', { error: (err as Error).message });
+    }
+  }
+
   /** Marks the box as active now, which holds off the reaper. */
   private touch(): void {
     touchBox(this.db, this.boxId);
@@ -1004,14 +1038,20 @@ export class UpstreamBox implements AdapterHost {
     this.tap('up', ACP_METHOD.sessionRequestPermission, params);
 
     const target = thread ? this.downstreams.byRecency(thread)[0] : undefined;
-    if (target) {
-      return target.request(ACP_METHOD.sessionRequestPermission, params).catch((err) => {
-        // The browser went away mid-question, so the request is queued.
-        this.slog.warn('permission forward failed; queueing', {
-          error: (err as Error).message,
-        });
-        return this.queuePermission(params, thread);
-      });
+    if (thread && target) {
+      return target.request(ACP_METHOD.sessionRequestPermission, params).then(
+        (answer) => {
+          this.logWork(this.rowOfAcp(thread));
+          return answer;
+        },
+        (err) => {
+          // The browser went away mid-question, so the request is queued.
+          this.slog.warn('permission forward failed; queueing', {
+            error: (err as Error).message,
+          });
+          return this.queuePermission(params, thread);
+        },
+      );
     }
     return this.queuePermission(params, thread);
   }
@@ -1142,7 +1182,10 @@ export class UpstreamBox implements AdapterHost {
         .request(ACP_METHOD.sessionRequestPermission, params, delivery.signal)
         .then((result) => {
           entry.deliveries.delete(delivery);
-          if (this.pending.settle(entry.row.id)) entry.resolve(result);
+          if (this.pending.settle(entry.row.id)) {
+            entry.resolve(result);
+            this.logWork(this.rowOfAcp(thread));
+          }
         })
         .catch((err) => {
           entry.deliveries.delete(delivery);
@@ -1174,10 +1217,18 @@ export class UpstreamBox implements AdapterHost {
     const isPrompt = method === ACP_METHOD.sessionPrompt && thread !== undefined;
     const isSteer = method === ACP_METHOD.sessionSteering && thread !== undefined;
     const isLoad = method === ACP_METHOD.sessionLoad && thread !== undefined && from !== undefined;
+    const isSetting =
+      thread !== undefined &&
+      (method === ACP_METHOD.sessionSetMode ||
+        method === ACP_METHOD.sessionSetModel ||
+        method === ACP_METHOD.sessionSetConfigOption);
 
     // A turn would mix its updates into the replay.
     if ((isPrompt || isSteer) && this.downstreams.isRelaying(thread))
       throw new Error(HISTORY_LOADING);
+    if (isSetting) this.logWork(conn.rowOf(thread));
+    // The session in which the user sent the prompt gets the tokens of the turn.
+    let workSession: number | null = null;
     if (isPrompt) {
       // The first prompt gives a fork its own transcript, so a restart loads
       // it rather than branching the source again.
@@ -1185,10 +1236,9 @@ export class UpstreamBox implements AdapterHost {
       if (row?.inherits_from) clearThreadInheritance(this.db, row.id);
       // A thread without a title is named after the prompt until the agent
       // sends a title.
-      if (row && !row.title) {
-        const name = nameFromPrompt(params);
-        if (name) setThreadTitle(this.db, row.id, name);
-      }
+      const name = nameFromPrompt(params);
+      if (row && !row.title && name) setThreadTitle(this.db, row.id, name);
+      workSession = this.logWork(conn.rowOf(thread), name);
       this.setTurnActive(thread, true);
       // Before the echo, so the state sent with it says the agent is working.
       this.activity.begin(thread);
@@ -1211,10 +1261,13 @@ export class UpstreamBox implements AdapterHost {
         : null;
     try {
       const result = await conn.request(method, params);
+      if (workSession !== null)
+        this.logUsage(workSession, (result as { usage?: unknown } | null)?.usage);
       // Any other outcome leaves the prompt to a `session/prompt` of the browser, which echoes it then.
-      if (isSteer && (result as { outcome?: unknown } | null)?.outcome === 'injected') {
-        this.downstreams.echoPrompt(params);
-      }
+      const injected = isSteer && (result as { outcome?: unknown } | null)?.outcome === 'injected';
+      if (injected) this.downstreams.echoPrompt(params);
+      // The later `session/prompt` records a steering message that was not injected.
+      if (isSteer) this.logWork(conn.rowOf(thread), injected ? nameFromPrompt(params) : null);
       // Recorded here too, because the adapter need not send a current_mode_update for a requested change. The row
       // takes the log's mode, because a current_mode_update for a fallback mode has replaced the requested one there.
       if (thread !== undefined && typeof modeId === 'string') {
@@ -1339,6 +1392,7 @@ export class UpstreamBox implements AdapterHost {
     this.tap('down', method, params);
     const thread = threadOf(params);
     if (method === ACP_METHOD.sessionCancel && thread) {
+      this.logWork(this.rowOfAcp(thread));
       this.setTurnActive(thread, false);
       this.activity.reset(thread);
       this.downstreams.threadState(thread);

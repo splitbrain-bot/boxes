@@ -15,6 +15,7 @@ import { join, resolve } from 'node:path';
 import { PassThrough } from 'node:stream';
 import Docker from 'dockerode';
 import { afterEach, beforeEach, test } from 'vitest';
+import type { WorkSession } from '../../shared/types.ts';
 import { buildApp, type Orchestrator } from './app.ts';
 import { config, loadConfig } from './config.ts';
 import { type Db, openDb, upsertHarnessCatalog } from './db.ts';
@@ -2325,6 +2326,32 @@ test('a box of another user is a 404, as a box that does not exist', async () =>
 
   const listed = await orchestrator.app.inject({ url: '/api/boxes', headers: as('bob') });
   assert.deepEqual(listed.json(), []);
+});
+
+test('a review request goes to the work log of the box owner, and each user lists their own sessions', async () => {
+  await multiUser();
+  insertBox('abc123', 'alice');
+  const from = Date.now() - 1000;
+
+  await orchestrator.app.inject({ url: '/api/boxes/abc123/review/dir', headers: as('alice') });
+  // A box that the user cannot see gets no session.
+  await orchestrator.app.inject({ url: '/api/boxes/abc123/review/dir', headers: as('bob') });
+
+  const range = `/api/work-sessions?from=${from}&to=${Date.now() + 1000}`;
+  const alice = await orchestrator.app.inject({ url: range, headers: as('alice') });
+  assert.equal(alice.statusCode, 200);
+  assert.deepEqual(
+    (alice.json() as WorkSession[]).map((s) => [s.boxId, s.threadId]),
+    [['abc123', 'abc123-t1']],
+  );
+  const bob = await orchestrator.app.inject({ url: range, headers: as('bob') });
+  assert.deepEqual(bob.json(), []);
+
+  const missing = await orchestrator.app.inject({
+    url: '/api/work-sessions',
+    headers: as('alice'),
+  });
+  assert.equal(missing.statusCode, 400);
 });
 
 test('each user has their own credentials, settings and agent sets', async () => {

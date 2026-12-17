@@ -21,6 +21,7 @@ import type {
   ReviewAnnotationsResponse,
   Settings,
   StoredAttachment,
+  WorkSession,
 } from '../../shared/types.ts';
 import { AgentStore } from './agents.ts';
 import { ApiKeyStore } from './api-keys.ts';
@@ -102,6 +103,7 @@ import {
   NO_USER_PAGE_CSP,
   requestUser,
 } from './users.ts';
+import { listSessions } from './worklog.ts';
 import { setBoxOwner } from './workspaces.ts';
 
 declare module 'fastify' {
@@ -547,7 +549,8 @@ export function buildApp(cfg: Config, db: Db, opts: BuildOptions = {}): Orchestr
   /**
    * Answers 404 for each box route that names a box the user cannot see. A
    * box of another user gets the same answer as a box that does not exist, so
-   * a user cannot find the box ids of other users.
+   * a user cannot find the box ids of other users. A review request of a
+   * visible box goes to the work log.
    */
   app.addHook('preHandler', async (req) => {
     if (!req.routeOptions.url?.startsWith('/api/boxes/:id')) return;
@@ -555,6 +558,7 @@ export function buildApp(cfg: Config, db: Db, opts: BuildOptions = {}): Orchestr
     if (!manager.visibleRow(id, boxScope(cfg, userOf(req)))) {
       throw new HttpError(404, 'Box not found');
     }
+    if (req.routeOptions.url.startsWith('/api/boxes/:id/review')) manager.logWork(id);
   });
 
   // --- REST API, without authentication (the reverse proxy in front authenticates) ---
@@ -945,6 +949,24 @@ export function buildApp(cfg: Config, db: Db, opts: BuildOptions = {}): Orchestr
     const { id } = req.params as { id: string };
     await review.deleteReview(id);
     return reply.code(204).send();
+  });
+
+  // --- Work log ----------------------------------------------------------------
+
+  /** Lists the work sessions of the user that started in the range from `from` to `to`, in epoch milliseconds. */
+  app.get('/api/work-sessions', async (req) => {
+    const { from, to } = req.query as { from?: string; to?: string };
+    const start = Number(from);
+    const end = Number(to);
+    if (
+      !Number.isFinite(start) ||
+      !Number.isFinite(end) ||
+      from === undefined ||
+      to === undefined
+    ) {
+      throw new HttpError(400, 'from and to must be epoch milliseconds');
+    }
+    return listSessions(db, boxScope(cfg, userOf(req)), start, end) satisfies WorkSession[];
   });
 
   // --- Agent configuration ----------------------------------------------------

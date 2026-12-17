@@ -38,6 +38,7 @@ import type {
   StoredAttachment,
   ThreadSummary,
   UpdateEgressProfileBody,
+  WorkSession,
 } from '../../shared/types.ts';
 
 /**
@@ -703,4 +704,13 @@ export const api = {
       method: 'PATCH',
       body: JSON.stringify(body),
     }),
+  /**
+   * Lists the work sessions that started in a time range.
+   *
+   * @param from The start of the range, inclusive.
+   * @param to The end of the range, exclusive.
+   * @returns The sessions, oldest first.
+   */
+  listWorkSessions: (from: Date, to: Date) =>
+    request<WorkSession[]>(`/api/work-sessions?from=${from.getTime()}&to=${to.getTime()}`),
 };
