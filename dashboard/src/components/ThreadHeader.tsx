@@ -128,7 +128,7 @@ export function ThreadHeader({
   return (
     <header className="flex shrink-0 items-center gap-2 border-b px-3 py-2">
       <Button asChild variant="ghost" size="sm" className="shrink-0 px-2">
-        <a href={up.href} onClick={up.onClick} aria-label="Back to boxes">
+        <a href={up.href} onClick={up.onClick} aria-label="Back to boxes" title="Back to boxes">
           <ArrowLeft className="size-4" />
         </a>
       </Button>

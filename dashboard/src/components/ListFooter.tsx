@@ -1,5 +1,9 @@
+import { ExternalLink } from 'lucide-react';
 import { shortSize } from '@/lib/rough';
 import type { DeploymentImages, ImageInfo } from '../../../shared/types.ts';
+
+/** The documentation of Boxes. */
+const DOCUMENTATION = 'https://github.com/splitbrain/boxes#documentation';
 
 /** The images in the order that the footer shows them. Each key is also the label in the footer. */
 const ORDER: Array<keyof DeploymentImages> = ['orchestrator', 'proxy', 'box'];
@@ -52,26 +56,34 @@ function Entry({ label, image }: { label: string; image: ImageInfo }) {
 }
 
 /**
- * Footer line that names each image of the deployment with its digest, build
- * time and size. The digest tells which build answers when the deployment
- * follows `latest`.
+ * Footer line of the box list. It names each image of the deployment with its
+ * digest, build time and size, and ends with a link to the documentation. The
+ * digest tells which build answers when the deployment follows `latest`.
  *
- * Renders nothing when no image could be read, as outside Docker.
+ * An image that could not be read, as outside Docker, is left out.
  *
  * @param images The images of the deployment.
  */
-export function ImageFooter({ images }: { images: DeploymentImages }) {
+export function ListFooter({ images }: { images: DeploymentImages }) {
   const present = ORDER.flatMap((name) => {
     const image = images[name];
     return image ? [{ name, image }] : [];
   });
-  if (present.length === 0) return null;
 
   return (
     <footer className="mt-2 flex flex-wrap gap-x-4 gap-y-1 border-t pt-3 text-xs text-muted-foreground">
       {present.map(({ name, image }) => (
         <Entry key={name} label={name} image={image} />
       ))}
+      <a
+        href={DOCUMENTATION}
+        target="_blank"
+        rel="noreferrer"
+        className="ml-auto inline-flex items-center gap-1 whitespace-nowrap hover:text-foreground"
+      >
+        Docs
+        <ExternalLink className="size-3" aria-hidden />
+      </a>
     </footer>
   );
 }

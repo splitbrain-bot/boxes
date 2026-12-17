@@ -82,4 +82,5 @@ kubectl -n boxes port-forward service/boxes-orchestrator 3000
 - An exec through the API server can end after a time without traffic, for example after 4 hours with containerd. The
   adapters, the [terminal](terminal.md) and the file service then connect again. A turn that waits longer than that for
   a permission is lost.
-- The image footer shows the image of the box pod that started last, and no build time or size for the images.
+- The footer of the box list shows the image of the box pod that started last, and no build time or size for the
+  images.

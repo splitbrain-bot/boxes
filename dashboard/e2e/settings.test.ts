@@ -206,7 +206,7 @@ test('the git identity round-trips through the deployment', async () => {
 test('the box list links to the settings page', async () => {
   const { page, errors, close } = await openPage(stub.url, '/');
   try {
-    await page.getByRole('link', { name: 'Settings' }).click();
+    await page.getByRole('link', { name: 'Authentication settings' }).click();
     await expect
       .poll(() => page.getByRole('heading', { name: 'Git identity' }).isVisible())
       .toBe(true);

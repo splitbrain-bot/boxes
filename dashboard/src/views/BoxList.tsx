@@ -1,8 +1,8 @@
-import { KeyRound, Plus, Shield, SlidersHorizontal } from 'lucide-react';
+import { Bot, KeyRound, Plus, Shield } from 'lucide-react';
 import { useEffect } from 'react';
 import { Link } from 'react-router';
 import { BoxCard } from '@/components/BoxCard';
-import { ImageFooter } from '@/components/ImageFooter';
+import { ListFooter } from '@/components/ListFooter';
 import { Loading } from '@/components/Loading';
 import { Notice } from '@/components/Notice';
 import { PushToggle } from '@/components/PushToggle';
@@ -32,18 +32,22 @@ export function BoxList() {
         </div>
         <div className="flex items-center gap-1">
           <PushToggle />
-          <Button asChild size="sm" variant="ghost" aria-label="Agent configuration">
-            <Link to="/agents">
-              <SlidersHorizontal />
+          <Button asChild size="sm" variant="ghost">
+            <Link to="/agents" aria-label="Agent sets" title="Agent sets">
+              <Bot />
             </Link>
           </Button>
-          <Button asChild size="sm" variant="ghost" aria-label="Egress profiles">
-            <Link to="/egress">
+          <Button asChild size="sm" variant="ghost">
+            <Link to="/egress" aria-label="Egress profiles" title="Egress profiles">
               <Shield />
             </Link>
           </Button>
-          <Button asChild size="sm" variant="ghost" aria-label="Settings">
-            <Link to="/settings">
+          <Button asChild size="sm" variant="ghost">
+            <Link
+              to="/settings"
+              aria-label="Authentication settings"
+              title="Authentication settings"
+            >
               <KeyRound />
             </Link>
           </Button>
@@ -71,7 +75,7 @@ export function BoxList() {
         <BoxCard key={s.id} box={s} />
       ))}
 
-      <ImageFooter images={images} />
+      <ListFooter images={images} />
     </div>
   );
 }

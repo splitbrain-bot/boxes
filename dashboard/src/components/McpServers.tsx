@@ -132,6 +132,7 @@ export function McpSection({
             variant="ghost"
             size="icon"
             aria-label={`Edit ${server.name}`}
+            title={`Edit ${server.name}`}
             disabled={busy}
             onClick={() => onEdit(server)}
           >
@@ -142,6 +143,7 @@ export function McpSection({
             variant="ghost"
             size="icon"
             aria-label={`Delete ${server.name}`}
+            title={`Delete ${server.name}`}
             className="text-danger"
             disabled={busy}
             onClick={() => onDelete(server)}
@@ -384,6 +386,7 @@ export function McpDialog({
                     variant="ghost"
                     size="icon"
                     aria-label={`Remove header ${row + 1}`}
+                    title={`Remove header ${row + 1}`}
                     className="text-danger"
                     onClick={() => setHeaders((rows) => rows.filter((_, i) => i !== row))}
                   >

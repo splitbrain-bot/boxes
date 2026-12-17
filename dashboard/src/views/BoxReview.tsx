@@ -577,6 +577,7 @@ export function BoxReview() {
               className="shrink-0 px-2"
               onClick={closeOpenFile}
               aria-label="Back to the file list"
+              title="Back to the file list"
             >
               <ArrowLeft className="size-4" />
             </Button>
@@ -594,6 +595,7 @@ export function BoxReview() {
                   up.onClick(event);
                 }}
                 aria-label={origin ? 'Back to the thread' : 'Back to boxes'}
+                title={origin ? 'Back to the thread' : 'Back to boxes'}
               >
                 <ArrowLeft className="size-4" />
               </a>

@@ -334,6 +334,7 @@ export function BoxCard({ box }: { box: BoxSummary }) {
       <Link
         to={`/boxes/${box.id}/info`}
         aria-label={`Details and controls for ${box.name}`}
+        title={`Details and controls for ${box.name}`}
         className="absolute top-3 right-3 inline-flex size-8 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-accent-foreground"
       >
         <Info className="size-4" />
