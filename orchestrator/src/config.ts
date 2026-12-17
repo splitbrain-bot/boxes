@@ -169,6 +169,9 @@ const schema = z.object({
   /** The minutes without activity after which the reaper stops a box. */
   IDLE_STOP_MINUTES: durationMinutes.default(30),
 
+  /** The days for which the work log keeps a work session after its last action. */
+  WORK_LOG_DAYS: z.coerce.number().int().positive().default(90),
+
   /**
    * The time in seconds for which a process reading of a box stays valid.
    *

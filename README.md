@@ -75,6 +75,7 @@ The review tool shows the Git changes of a file and the comments for the agent.
 - [Egress profiles](doc/egress-profiles.md): Select the hosts that the agent in a box can reach
 - [Built-in skills](doc/skills.md): The skills the box image carries, and how to replace one
 - [Push notifications](doc/notifications.md): Let the browser tell you when a thread needs you
+- [Work statistics](doc/statistics.md): The time that you worked in each box and thread
 - [Glossary](doc/glossary.md): The terms the documentation uses
 
 ### Internals

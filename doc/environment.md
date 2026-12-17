@@ -46,6 +46,7 @@ These variables are read by the orchestrator container.
 | `BOX_STORAGE_SIZE` | `20g` | Positive integer, optionally ending in `k`, `m`, or `g` | Size of the volume claim of each box. Kubernetes only. |
 | `BOX_IMAGE_PULL_POLICY` | `Always` | `Always`, `IfNotPresent`, or `Never` | When the kubelet pulls the box image for a box pod. Use `IfNotPresent` for an image that is loaded into the cluster. Kubernetes only. |
 | `IDLE_STOP_MINUTES` | `30` | Positive integer | Idle time before Boxes stops a box. |
+| `WORK_LOG_DAYS` | `90` | Positive integer | Days for which Boxes keeps a [work session](statistics.md) after its last action. |
 | `BACKGROUND_POLL_SECONDS` | `20` | Positive integer | Interval for checking work that continues in the background. |
 | `AGENT_QUIET_SECONDS` | `3` | Positive integer | Silence period after which a thread counts as stopped when its adapter does not report completion. |
 | `AGENT_SETTLE_SECONDS` | `30` | Positive integer | Silence period before Boxes sends a completion push notification. |

@@ -25,6 +25,7 @@ import { McpSecretStore } from '../mcp-secrets.ts';
 import { Notifier, type NotifyEvent } from '../notify.ts';
 import { DockerRuntime } from '../runtime/docker.ts';
 import { setRuntime } from '../runtime/runtime.ts';
+import { listSessions } from '../worklog.ts';
 import * as ws from '../workspaces.ts';
 import { threadOf } from './broadcast.ts';
 import { type DownstreamHandle, HISTORY_LOADING, THREAD_WORKING } from './upstream.ts';
@@ -3678,4 +3679,95 @@ test('a child session of opencode arrives as a sub agent session', async () => {
       },
     ],
   );
+});
+
+/**
+ * Lists all work sessions.
+ *
+ * @returns The sessions, oldest first.
+ */
+function workSessions() {
+  return listSessions(db, null, 0, Number.MAX_SAFE_INTEGER);
+}
+
+test('a prompt goes to the work log with its first line and the tokens of the turn', async () => {
+  fakeDocker(
+    new FakeAdapter((msg) => {
+      if (msg.method === 'initialize') return { protocolVersion: 1, agentCapabilities: {} };
+      if (msg.method === 'session/prompt') {
+        return {
+          stopReason: 'end_turn',
+          usage: {
+            inputTokens: 5,
+            outputTokens: 7,
+            cachedReadTokens: 100,
+            cachedWriteTokens: 20,
+            totalTokens: 132,
+          },
+        };
+      }
+      return {};
+    }),
+  );
+  const up = manager.upstream('s1');
+  await up.ensureStarted();
+
+  await up.forwardRequest('session/prompt', {
+    sessionId: 'acp-gone',
+    prompt: [{ type: 'text', text: 'Make the proxy stop\nlogging bodies' }],
+  });
+  await up.forwardRequest('session/prompt', {
+    sessionId: 'acp-gone',
+    prompt: [{ type: 'text', text: 'and the headers' }],
+  });
+
+  const [session, ...rest] = workSessions();
+  assert.equal(rest.length, 0);
+  assert.equal(session?.threadId, 't1');
+  assert.equal(session?.threadTitle, 'Make the proxy stop');
+  assert.deepEqual(session?.prompts, ['Make the proxy stop', 'and the headers']);
+  assert.equal(session?.inputTokens, 10);
+  assert.equal(session?.outputTokens, 14);
+  assert.equal(session?.cachedReadTokens, 200);
+  assert.equal(session?.cachedWriteTokens, 40);
+});
+
+test('a steer adds its line to the work log only when the adapter injects it', async () => {
+  fakeDocker(steeringAdapter('promptRequired'));
+  const up = manager.upstream('s1');
+  await up.ensureStarted();
+
+  await up.forwardRequest('_session/steering', {
+    sessionId: 'acp-gone',
+    prompt: [{ type: 'text', text: 'also check the tests' }],
+  });
+  assert.deepEqual(workSessions()[0]?.prompts, []);
+});
+
+test('a permission answer and a cancel go to the work log', async () => {
+  const adapter = plainAdapter();
+  fakeDocker(adapter);
+  const up = manager.upstream('s1');
+  await up.ensureStarted();
+  up.attach(fakeHandle(1, 'acp-gone'));
+
+  adapter.push(permissionFrame('acp-gone'));
+  await expect.poll(() => workSessions().length).toBe(1);
+  assert.equal(workSessions()[0]?.threadId, 't1');
+
+  await up.forwardNotification('session/cancel', { sessionId: 'acp-kept' });
+  assert.deepEqual(
+    workSessions().map((s) => s.threadId),
+    ['t1', 't2'],
+  );
+});
+
+test('opening a thread does not go to the work log', async () => {
+  fakeDocker(plainAdapter());
+  const up = manager.upstream('s1');
+  const reader = fakeHandle(1, null);
+  up.attach(reader);
+  await up.pin(reader, 't2');
+
+  assert.equal(workSessions().length, 0);
 });

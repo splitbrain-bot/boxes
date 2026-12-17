@@ -43,6 +43,11 @@ is available.
 
 A conversation state inside a harness, accessed through ACP. Boxes calls it a thread.
 
+**[Work session](statistics.md)**
+
+A period of user work in one thread, without a gap of more than 15 minutes. The statistics page shows the work
+sessions.
+
 **[Adapter](acp.md)**
 
 The process in a box that provides ACP access to a harness. The dashboard reaches it through the ACP gateway.

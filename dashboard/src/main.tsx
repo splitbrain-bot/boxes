@@ -64,6 +64,10 @@ const BoxThread = lazy(async () => ({
 const Settings = lazy(async () => ({
   default: (await import('./views/Settings.tsx')).Settings,
 }));
+/** The work statistics page. Loaded on first use. */
+const Stats = lazy(async () => ({
+  default: (await import('./views/Stats.tsx')).Stats,
+}));
 /** The layout of the reading-column routes. Loaded on first use. */
 const Shell = lazy(async () => ({
   default: (await import('./views/Shell.tsx')).Shell,
@@ -127,6 +131,7 @@ function App() {
             <Route path="/egress" element={<EgressProfiles />} />
             <Route path="/egress/:profileId" element={<EgressProfileEditor />} />
             <Route path="/settings" element={<Settings />} />
+            <Route path="/stats" element={<Stats />} />
             <Route path="/boxes/:id/info" element={<BoxInfo />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Route>

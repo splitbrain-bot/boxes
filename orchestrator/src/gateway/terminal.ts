@@ -256,6 +256,7 @@ export function attachTerminal(ws: WebSocket, boxId: string, manager: BoxManager
     if (isBinary) {
       // Typing marks the box as used, which holds off the reaper later.
       manager.touchThrottled(boxId);
+      manager.logWork(boxId);
       if (live) terminal?.input.write(data);
       else queued.push(Buffer.from(data));
       return;

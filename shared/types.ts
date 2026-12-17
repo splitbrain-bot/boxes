@@ -334,6 +334,41 @@ export interface ThreadSummary {
   lastActiveAt: number;
 }
 
+/**
+ * One period of user work in a thread, as the work log reports it. A gap of more than 15 minutes between two actions
+ * of the user ends the period. The fields keep their values after the box or the thread is deleted.
+ */
+export interface WorkSession {
+  /** The id of the session. */
+  id: number;
+  /** The id of the box. */
+  boxId: string;
+  /** The name of the box at the last action. */
+  boxName: string;
+  /** The id of the thread, or null for work in a box without a thread. */
+  threadId: string | null;
+  /** The name of the thread at the last action, or null for work in a box without a thread. */
+  threadTitle: string | null;
+  /** The harness of the thread, or null for work in a box without a thread. */
+  harness: HarnessId | null;
+  /** The time of the first action, in epoch milliseconds. */
+  startedAt: number;
+  /** The time of the last action, in epoch milliseconds. */
+  lastActionAt: number;
+  /** The time that counts as work, in milliseconds. It is at least 5 minutes. */
+  durationMs: number;
+  /** The first lines of the prompts of the session, oldest first. */
+  prompts: string[];
+  /** The input tokens of the turns that the user started in the session, without the cached tokens. */
+  inputTokens: number;
+  /** The output tokens of the turns that the user started in the session. */
+  outputTokens: number;
+  /** The input tokens that the turns read from the cache. */
+  cachedReadTokens: number;
+  /** The input tokens that the turns wrote to the cache. */
+  cachedWriteTokens: number;
+}
+
 /** One port of a dev tunnel in a box. */
 export interface BoxTunnel {
   /** The tunnel id. */

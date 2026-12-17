@@ -26,6 +26,7 @@ const OWNED_TABLES = [
   'egress_profiles',
   'settings',
   'push_subscriptions',
+  'work_sessions',
 ] as const;
 
 /**
