@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { Duplex, Readable } from 'node:stream';
 import Docker from 'dockerode';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { FILES_COMMAND } from '../../../shared/files.ts';
 import {
   type AgentMcpServer,
   REPLAY_METHOD,
@@ -237,6 +238,21 @@ function fakeDocker(adapter: Standins): void {
           killed.push(cmd.slice(1));
           return {
             start: async () => execStream(''),
+            inspect: async () => ({ ExitCode: 0 }),
+          };
+        }
+        // The file service gets a stream of its own, so its HTTP/2 bytes cannot reach a stand-in adapter.
+        if (cmd[0] === FILES_COMMAND) {
+          return {
+            start: async () =>
+              new Duplex({
+                read() {
+                  this.push(null);
+                },
+                write(_chunk, _enc, done) {
+                  done();
+                },
+              }),
             inspect: async () => ({ ExitCode: 0 }),
           };
         }
