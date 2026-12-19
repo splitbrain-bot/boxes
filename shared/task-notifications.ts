@@ -53,8 +53,7 @@ export interface TaskNotification {
  * `notification` part holds one parsed block in `notification`.
  */
 export type NotificationSegment =
-  | { type: 'text'; text: string }
-  | { type: 'notification'; notification: TaskNotification };
+  { type: 'text'; text: string } | { type: 'notification'; notification: TaskNotification };
 
 /**
  * Reads the trimmed content of one `<tag>`.

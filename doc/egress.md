@@ -58,15 +58,15 @@ other hosts passes through the proxy unread.
 
 Each credential is valid for a fixed set of hosts:
 
-| Credential | Valid hosts |
-| --- | --- |
-| Claude | `api.anthropic.com` |
-| OpenAI | `api.openai.com` |
-| GitHub | `github.com`, `api.github.com`, `*.githubusercontent.com` |
-| GitLab | `gitlab.com`, or the host in `GITLAB_HOST` |
-| Dev Tunnels | `*.rel.tunnels.api.visualstudio.com` |
-| Other API keys | the hosts set for each key |
-| Secrets of [MCP servers](agent-sets.md#mcp-servers) | the host and the port of the MCP server |
+| Credential                                          | Valid hosts                                               |
+| --------------------------------------------------- | --------------------------------------------------------- |
+| Claude                                              | `api.anthropic.com`                                       |
+| OpenAI                                              | `api.openai.com`                                          |
+| GitHub                                              | `github.com`, `api.github.com`, `*.githubusercontent.com` |
+| GitLab                                              | `gitlab.com`, or the host in `GITLAB_HOST`                |
+| Dev Tunnels                                         | `*.rel.tunnels.api.visualstudio.com`                      |
+| Other API keys                                      | the hosts set for each key                                |
+| Secrets of [MCP servers](agent-sets.md#mcp-servers) | the host and the port of the MCP server                   |
 
 ## Upstream CAs
 

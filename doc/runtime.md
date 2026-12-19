@@ -8,16 +8,16 @@ isolates them. The rest of the orchestrator reaches a box only through the `Runt
 
 ## Parts of the interface
 
-| Area | Methods | Docker | Kubernetes |
-| --- | --- | --- | --- |
-| Storage | `createStorage`, `missingStorage`, `removeStorage` | Three directories in the data volume, bind mounted into the container. See [storage](storage.md). | The claim `box-<id>`, mounted three times with a `subPath`. |
-| Lifecycle | `ensure`, `start`, `stop`, `remove`, `state` | The container `box-<id>`. | The pod `box-<id>`, made at each start and deleted at each stop. |
-| Isolation | `ensure`, `isolated`, `proxyUrl` | The internal network `bn-<id>`, with the [egress proxy](egress.md) attached under the alias `proxy`. | The network policy `box-<id>`, and the cluster IP of the proxy Service. |
-| Processes | `run`, `spawn` | A Docker exec as `BOX_UID`. | An exec through the API server, under `env` for the directory and the variables. |
-| Box image | `imageOf`, `ensureImage`, `refreshImage` | Pull `BOX_IMAGE`, compare the image ids, and remove the old images. | Nothing: the kubelet pulls with `BOX_IMAGE_PULL_POLICY`. |
-| Inventory | `inventory`, `removeObject` | The containers and networks with the label `boxes.box`, the box directories, and the containers with the label `boxes.login`. | The pods, policies and claims with the label `boxes.box`, and the pods with the label `boxes.login`. |
-| Logins | `startLogin` | A container on the default bridge network, with its home on a tmpfs. | A pod with its home in memory, under the network policy `boxes-login`. |
-| Facts | `prepare`, `details`, `health`, `deploymentImages` | The host path of the data volume, the container, the network and the image ids. | The proxy Service, the pod, the node, the claim and the image ids. |
+| Area      | Methods                                            | Docker                                                                                                                        | Kubernetes                                                                                           |
+| --------- | -------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| Storage   | `createStorage`, `missingStorage`, `removeStorage` | Three directories in the data volume, bind mounted into the container. See [storage](storage.md).                             | The claim `box-<id>`, mounted three times with a `subPath`.                                          |
+| Lifecycle | `ensure`, `start`, `stop`, `remove`, `state`       | The container `box-<id>`.                                                                                                     | The pod `box-<id>`, made at each start and deleted at each stop.                                     |
+| Isolation | `ensure`, `isolated`, `proxyUrl`                   | The internal network `bn-<id>`, with the [egress proxy](egress.md) attached under the alias `proxy`.                          | The network policy `box-<id>`, and the cluster IP of the proxy Service.                              |
+| Processes | `run`, `spawn`                                     | A Docker exec as `BOX_UID`.                                                                                                   | An exec through the API server, under `env` for the directory and the variables.                     |
+| Box image | `imageOf`, `ensureImage`, `refreshImage`           | Pull `BOX_IMAGE`, compare the image ids, and remove the old images.                                                           | Nothing: the kubelet pulls with `BOX_IMAGE_PULL_POLICY`.                                             |
+| Inventory | `inventory`, `removeObject`                        | The containers and networks with the label `boxes.box`, the box directories, and the containers with the label `boxes.login`. | The pods, policies and claims with the label `boxes.box`, and the pods with the label `boxes.login`. |
+| Logins    | `startLogin`                                       | A container on the default bridge network, with its home on a tmpfs.                                                          | A pod with its home in memory, under the network policy `boxes-login`.                               |
+| Facts     | `prepare`, `details`, `health`, `deploymentImages` | The host path of the data volume, the container, the network and the image ids.                                               | The proxy Service, the pod, the node, the claim and the image ids.                                   |
 
 The runtime knows nothing about threads, reviews or credentials. The [file service](files.md), the
 [setup](boxes.md#the-setup), the process list and the [terminal](terminal.md) are commands in the box, which the

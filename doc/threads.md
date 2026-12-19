@@ -4,7 +4,6 @@ A thread is one conversation with an agent in a box. All threads of a [box](boxe
 workspace, and network. Two threads of one box can use different agents, so Claude and Codex can work on the same
 checkout.
 
-
 ## Opening a thread
 
 Select a thread on a box card. Each browser tab connects to one thread, so two tabs can follow two threads of the same
@@ -88,6 +87,7 @@ calls. A sub agent that starts a sub agent shows a card inside the card. The rea
 A permission request of a sub agent renders on its tool call inside the card, and the card opens itself for it.
 
 The `subagent` tool call of opencode stays a row of its own above the card.
+
 ## Marking a thread done
 
 Select the **Mark this thread done** button in the thread header to mark the thread done. The box list strikes the
@@ -178,6 +178,7 @@ thread that holds the card.
 readonly thread of assistant-ui with the same message components as the thread. The runtime of a readonly thread drops
 the answer to a permission request. The thread view therefore provides the answer function through a React context, and
 the approval buttons use it.
+
 ### Forking
 
 The adapter branches the conversation in full but writes no transcript for the fork until its first prompt. So the fork

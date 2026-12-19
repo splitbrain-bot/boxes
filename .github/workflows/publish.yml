@@ -72,7 +72,7 @@ jobs:
           cache: npm
           # Every lock file, because the orchestrator and dashboard jobs also
           # install the dependencies of other packages.
-          cache-dependency-path: '*/package-lock.json'
+          cache-dependency-path: "*/package-lock.json"
 
       # npm ci, so the suites run the lock file versions that the Dockerfiles
       # build.
@@ -444,7 +444,7 @@ jobs:
         with:
           package-name: ${{ github.event.repository.name }}/cache
           package-type: container
-          delete-only-untagged-versions: 'true'
+          delete-only-untagged-versions: "true"
           min-versions-to-keep: 3
 
   # Tells the watchtower of the deployment to pull the new images at once.

@@ -83,8 +83,7 @@ const PULL_EVERY_MS = 24 * 60 * 60_000;
  * the checkout of a repository.
  */
 type BundleSkill =
-  | { name: string; repo: null; content: string }
-  | { name: string; repo: string; dir: string };
+  { name: string; repo: null; content: string } | { name: string; repo: string; dir: string };
 
 /** A merged set, with the source of each skill. */
 interface Bundle {

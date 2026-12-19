@@ -162,6 +162,7 @@ the thread of every adapter message through that record. So the updates of a sub
 to the browsers of that thread, and a permission request of a sub agent goes to a browser of that thread. The messages
 keep the session id of the sub agent, and the dashboard tells the sub agents apart by it. The record ends with the
 adapter process, and a replay announces the sub agents again.
+
 ### Downstream: one connection per browser
 
 `downstream.ts` serves the WebSocket connections described above. The upgrade path is

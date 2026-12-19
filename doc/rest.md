@@ -10,10 +10,10 @@ Requests and responses are JSON unless stated otherwise. A refusal answers with 
 
 ## Health
 
-| Method | Path | Answer |
-| --- | --- | --- |
-| GET | `/healthz` | `HealthResponse` |
-| GET | `/readyz` | `ReadyResponse`, status 200 or 503 |
+| Method | Path       | Answer                             |
+| ------ | ---------- | ---------------------------------- |
+| GET    | `/healthz` | `HealthResponse`                   |
+| GET    | `/readyz`  | `ReadyResponse`, status 200 or 503 |
 
 Liveness answers 200 always, also without a username, and describes what is wrong in the body. In multi-user mode,
 `user` names the user of the request, and the credentials, harnesses and push subscriptions belong to the same user.
@@ -21,27 +21,27 @@ Readiness answers 200 only when the database, the egress proxy, and the Docker d
 
 ## Harnesses
 
-| Method | Path | Answer |
-| --- | --- | --- |
-| GET | `/api/harnesses` | `HarnessInfo[]` |
+| Method | Path             | Answer          |
+| ------ | ---------------- | --------------- |
+| GET    | `/api/harnesses` | `HarnessInfo[]` |
 
 Lists every [harness](glossary.md) this deployment can run. For each one it carries the registry's defaults, the
 adapter's last advertised modes and config options (when one has answered), and the state of its credential.
 
 ## Boxes
 
-| Method | Path | Answer |
-| --- | --- | --- |
-| GET | `/api/boxes` | `BoxSummary[]` |
-| POST | `/api/boxes` | 201, `BoxDetail` |
-| GET | `/api/boxes/:id` | `BoxDetail` |
-| POST | `/api/boxes/:id/start` | `BoxDetail` |
-| POST | `/api/boxes/:id/stop` | `BoxDetail` |
-| DELETE | `/api/boxes/:id` | 204 |
-| PUT | `/api/boxes/:id/name` | `BoxDetail` |
-| PUT | `/api/boxes/:id/agent-sets` | `BoxDetail` |
-| PUT | `/api/boxes/:id/egress-profile` | `BoxDetail` |
-| GET | `/api/boxes/:id/denials` | `EgressDenial[]` |
+| Method | Path                            | Answer           |
+| ------ | ------------------------------- | ---------------- |
+| GET    | `/api/boxes`                    | `BoxSummary[]`   |
+| POST   | `/api/boxes`                    | 201, `BoxDetail` |
+| GET    | `/api/boxes/:id`                | `BoxDetail`      |
+| POST   | `/api/boxes/:id/start`          | `BoxDetail`      |
+| POST   | `/api/boxes/:id/stop`           | `BoxDetail`      |
+| DELETE | `/api/boxes/:id`                | 204              |
+| PUT    | `/api/boxes/:id/name`           | `BoxDetail`      |
+| PUT    | `/api/boxes/:id/agent-sets`     | `BoxDetail`      |
+| PUT    | `/api/boxes/:id/egress-profile` | `BoxDetail`      |
+| GET    | `/api/boxes/:id/denials`        | `EgressDenial[]` |
 
 `POST /api/boxes` accepts a `CreateBoxBody`:
 
@@ -50,7 +50,7 @@ adapter's last advertised modes and config options (when one has answered), and 
   "name": "my-box",
   "agentSets": ["set-id"],
   "egressProfile": "profile-id-or-null",
-  "thread": { "harness": "claude", "modeId": "…", "config": { } }
+  "thread": { "harness": "claude", "modeId": "…", "config": {} }
 }
 ```
 
@@ -69,13 +69,13 @@ the global set only. A list with the global set, an unknown set, or one set twic
 
 ## Threads
 
-| Method | Path | Answer |
-| --- | --- | --- |
-| GET | `/api/boxes/:id/threads` | `ThreadSummary[]` |
-| POST | `/api/boxes/:id/threads` | 201, `ThreadSummary` |
-| POST | `/api/boxes/:id/threads/:threadId/done` | `ThreadSummary` |
-| POST | `/api/boxes/:id/threads/:threadId/background/stop` | `{ "stopped": n }` |
-| POST | `/api/boxes/:id/background/stop` | `{ "stopped": n }` |
+| Method | Path                                               | Answer               |
+| ------ | -------------------------------------------------- | -------------------- |
+| GET    | `/api/boxes/:id/threads`                           | `ThreadSummary[]`    |
+| POST   | `/api/boxes/:id/threads`                           | 201, `ThreadSummary` |
+| POST   | `/api/boxes/:id/threads/:threadId/done`            | `ThreadSummary`      |
+| POST   | `/api/boxes/:id/threads/:threadId/background/stop` | `{ "stopped": n }`   |
+| POST   | `/api/boxes/:id/background/stop`                   | `{ "stopped": n }`   |
 
 `POST /api/boxes/:id/threads` accepts a `CreateThreadBody`. `from` names a [thread to fork](threads.md); absent, the new
 thread starts empty. `options` selects the harness; it is ignored on a fork, which stays on its source's harness.
@@ -91,9 +91,9 @@ itself. It reaches work no adapter names any more, such as what a crashed adapte
 
 ## Attachments
 
-| Method | Path | Answer |
-| --- | --- | --- |
-| POST | `/api/boxes/:id/attachments?name=<file>` | `StoredAttachment` |
+| Method | Path                                     | Answer             |
+| ------ | ---------------------------------------- | ------------------ |
+| POST   | `/api/boxes/:id/attachments?name=<file>` | `StoredAttachment` |
 
 The POST body is the file's raw bytes with content type `application/octet-stream`. The limit is `MAX_ATTACHMENT_MB`
 (default 25). The file lands in the box's [workspace](storage.md) under `.boxes/attachments/`, and the answer carries
@@ -101,9 +101,9 @@ the workspace-relative path for the prompt that mentions it.
 
 ## Files
 
-| Method | Path | Answer |
-| --- | --- | --- |
-| GET | `/api/boxes/:id/files/raw?path=<p>` | file bytes |
+| Method | Path                                | Answer     |
+| ------ | ----------------------------------- | ---------- |
+| GET    | `/api/boxes/:id/files/raw?path=<p>` | file bytes |
 
 `path` is absolute in the box, in `/workspace`, `/home/agent` or `/tmp`. The thread uses the route for attachments and
 for the images and links in an answer, and the review uses it to open a file. The content type comes from the file
@@ -111,15 +111,15 @@ name.
 
 ## Code review
 
-| Method | Path | Answer |
-| --- | --- | --- |
-| GET | `/api/boxes/:id/review/dir?path=<p>&fresh=1` | `ReviewDirResponse` |
-| GET | `/api/boxes/:id/review/file?path=<p>` | `ReviewFileResponse` |
-| PUT | `/api/boxes/:id/review/file` | `ReviewFileResponse` |
-| PUT | `/api/boxes/:id/review/annotations` | `ReviewAnnotationsResponse` |
+| Method | Path                                                  | Answer                      |
+| ------ | ----------------------------------------------------- | --------------------------- |
+| GET    | `/api/boxes/:id/review/dir?path=<p>&fresh=1`          | `ReviewDirResponse`         |
+| GET    | `/api/boxes/:id/review/file?path=<p>`                 | `ReviewFileResponse`        |
+| PUT    | `/api/boxes/:id/review/file`                          | `ReviewFileResponse`        |
+| PUT    | `/api/boxes/:id/review/annotations`                   | `ReviewAnnotationsResponse` |
 | DELETE | `/api/boxes/:id/review/annotations?path=<p>&line=<n>` | `ReviewAnnotationsResponse` |
-| PUT | `/api/boxes/:id/review/base` | `ReviewBaseResponse` |
-| DELETE | `/api/boxes/:id/review` | 204 |
+| PUT    | `/api/boxes/:id/review/base`                          | `ReviewBaseResponse`        |
+| DELETE | `/api/boxes/:id/review`                               | 204                         |
 
 `path` is always workspace-relative and slash-separated. On `dir`, an empty `path` lists the workspace root, and
 `fresh=1` makes the orchestrator ask git again rather than answer from its cache.
@@ -138,23 +138,23 @@ clears the base back to each repository's own HEAD. The answer says where the ex
 
 ## Agent sets
 
-| Method | Path | Answer |
-| --- | --- | --- |
-| GET | `/api/agent-sets` | `AgentSetSummary[]` |
-| POST | `/api/agent-sets` | 201, `AgentSetDetail` |
-| GET | `/api/agent-sets/:setId` | `AgentSetDetail` |
-| PATCH | `/api/agent-sets/:setId` | `AgentSetDetail` |
-| DELETE | `/api/agent-sets/:setId` | 204 |
-| PUT | `/api/agent-sets/:setId/items` | `AgentSetDetail` |
-| DELETE | `/api/agent-sets/:setId/items?name=<n>` | `AgentSetDetail` |
-| PUT | `/api/agent-sets/:setId/mcp-servers` | `AgentSetDetail` |
-| DELETE | `/api/agent-sets/:setId/mcp-servers?name=<n>` | `AgentSetDetail` |
-| POST | `/api/agent-sets/:setId/mcp-servers/:name/connect` | `McpConnectAnswer` |
-| POST | `/api/mcp-oauth/callback` | `McpCallbackAnswer` |
-| POST | `/api/agent-sets/:setId/repos` | 201, `AgentSetDetail` |
-| DELETE | `/api/agent-sets/:setId/repos/:repoId` | `AgentSetDetail` |
-| POST | `/api/agent-sets/:setId/repos/:repoId/pull` | `AgentSetDetail` |
-| GET | `/api/agent-sets/:setId/preview` | `AgentBundlePreview` |
+| Method | Path                                               | Answer                |
+| ------ | -------------------------------------------------- | --------------------- |
+| GET    | `/api/agent-sets`                                  | `AgentSetSummary[]`   |
+| POST   | `/api/agent-sets`                                  | 201, `AgentSetDetail` |
+| GET    | `/api/agent-sets/:setId`                           | `AgentSetDetail`      |
+| PATCH  | `/api/agent-sets/:setId`                           | `AgentSetDetail`      |
+| DELETE | `/api/agent-sets/:setId`                           | 204                   |
+| PUT    | `/api/agent-sets/:setId/items`                     | `AgentSetDetail`      |
+| DELETE | `/api/agent-sets/:setId/items?name=<n>`            | `AgentSetDetail`      |
+| PUT    | `/api/agent-sets/:setId/mcp-servers`               | `AgentSetDetail`      |
+| DELETE | `/api/agent-sets/:setId/mcp-servers?name=<n>`      | `AgentSetDetail`      |
+| POST   | `/api/agent-sets/:setId/mcp-servers/:name/connect` | `McpConnectAnswer`    |
+| POST   | `/api/mcp-oauth/callback`                          | `McpCallbackAnswer`   |
+| POST   | `/api/agent-sets/:setId/repos`                     | 201, `AgentSetDetail` |
+| DELETE | `/api/agent-sets/:setId/repos/:repoId`             | `AgentSetDetail`      |
+| POST   | `/api/agent-sets/:setId/repos/:repoId/pull`        | `AgentSetDetail`      |
+| GET    | `/api/agent-sets/:setId/preview`                   | `AgentBundlePreview`  |
 
 `POST` accepts `{ "name": "…" }`. `PATCH` accepts `{ "name"?, "agentsMd"? }` and leaves absent fields alone. Every
 mutation answers with the whole set.
@@ -186,24 +186,24 @@ set laid over it. Each skill in `skills` names the repository it comes from, or 
 
 ## Egress profiles
 
-| Method | Path | Answer |
-| --- | --- | --- |
-| GET | `/api/egress-profiles` | `EgressProfileSummary[]` |
-| POST | `/api/egress-profiles` | 201, `EgressProfileDetail` |
-| GET | `/api/egress-profiles/:profileId` | `EgressProfileDetail` |
-| PATCH | `/api/egress-profiles/:profileId` | `EgressProfileDetail` |
-| DELETE | `/api/egress-profiles/:profileId` | 204 |
+| Method | Path                              | Answer                     |
+| ------ | --------------------------------- | -------------------------- |
+| GET    | `/api/egress-profiles`            | `EgressProfileSummary[]`   |
+| POST   | `/api/egress-profiles`            | 201, `EgressProfileDetail` |
+| GET    | `/api/egress-profiles/:profileId` | `EgressProfileDetail`      |
+| PATCH  | `/api/egress-profiles/:profileId` | `EgressProfileDetail`      |
+| DELETE | `/api/egress-profiles/:profileId` | 204                        |
 
 `POST` accepts `{ "name": "…", "open"?, "hosts"? }`, and a profile without `open` is closed. `PATCH` accepts
 `{ "name"?, "open"?, "hosts"? }` and leaves absent fields alone. A DELETE of the default profile gets a 400.
 
 ## Credentials
 
-| Method | Path | Answer |
-| --- | --- | --- |
-| GET | `/api/credentials` | `CredentialSummary[]` |
-| PUT | `/api/credentials/:id` | `CredentialSummary` |
-| DELETE | `/api/credentials/:id` | 204 |
+| Method | Path                   | Answer                |
+| ------ | ---------------------- | --------------------- |
+| GET    | `/api/credentials`     | `CredentialSummary[]` |
+| PUT    | `/api/credentials/:id` | `CredentialSummary`   |
+| DELETE | `/api/credentials/:id` | 204                   |
 
 `:id` is one of `claude`, `openai`, `github`, `gitlab`, `devtunnels`. A PUT accepts a `PutCredentialBody` with `method`
 (`token`, `api_key`, or `oauth`; default `token`) and the `secret`. The secret goes in and never comes back out: every
@@ -211,11 +211,11 @@ answer carries only an account and a status.
 
 ## API keys
 
-| Method | Path | Answer |
-| --- | --- | --- |
-| GET | `/api/api-keys` | `ApiKeySummary[]` |
-| PUT | `/api/api-keys/:name` | `ApiKeySummary` |
-| DELETE | `/api/api-keys/:name` | 204 |
+| Method | Path                  | Answer            |
+| ------ | --------------------- | ----------------- |
+| GET    | `/api/api-keys`       | `ApiKeySummary[]` |
+| PUT    | `/api/api-keys/:name` | `ApiKeySummary`   |
+| DELETE | `/api/api-keys/:name` | 204               |
 
 `:name` is the environment variable of the [API key](credentials.md#other-api-keys). A PUT accepts `hosts`, an optional
 `secret` and an optional `upstreamCa`. A PUT without a `secret` keeps the stored key. `upstreamCa` holds the upstream
@@ -228,12 +228,12 @@ hosts of the key share, or `null`, and `mixedUpstreamCas`, which is true when th
 A login obtains a [credential](credentials.md) that cannot be pasted. The orchestrator runs the harness's own CLI in a
 throwaway container and drives it.
 
-| Method | Path | Answer |
-| --- | --- | --- |
-| POST | `/api/credentials/:id/login` | `StartLoginResponse` |
-| GET | `/api/credentials/:id/login/:loginId` | `LoginState` |
-| POST | `/api/credentials/:id/login/:loginId/code` | 204 |
-| DELETE | `/api/credentials/:id/login/:loginId` | 204 |
+| Method | Path                                       | Answer               |
+| ------ | ------------------------------------------ | -------------------- |
+| POST   | `/api/credentials/:id/login`               | `StartLoginResponse` |
+| GET    | `/api/credentials/:id/login/:loginId`      | `LoginState`         |
+| POST   | `/api/credentials/:id/login/:loginId/code` | 204                  |
+| DELETE | `/api/credentials/:id/login/:loginId`      | 204                  |
 
 POST starts a login and answers with the id the other calls take. The page polls the GET for the state, which is
 `starting`, `awaiting_browser` (with a URL, and a one-time code where the flow has one), `awaiting_code`, `done`, or
@@ -242,10 +242,10 @@ DELETE cancels the login and removes its container. `github` and `gitlab` have n
 
 ## Settings
 
-| Method | Path | Answer |
-| --- | --- | --- |
-| GET | `/api/settings` | `Settings` |
-| PATCH | `/api/settings` | `Settings` |
+| Method | Path            | Answer     |
+| ------ | --------------- | ---------- |
+| GET    | `/api/settings` | `Settings` |
+| PATCH  | `/api/settings` | `Settings` |
 
 Settings are the plain configuration of the user and hold no secrets. They hold the
 [git identity](credentials.md) the agent in a box commits as, and what each thread dialog last chose. PATCH writes the
@@ -253,20 +253,20 @@ fields it names and answers with all of them.
 
 ## Work log
 
-| Method | Path | Answer |
-| --- | --- | --- |
-| GET | `/api/work-sessions?from=<ms>&to=<ms>` | `WorkSession[]` |
+| Method | Path                                   | Answer          |
+| ------ | -------------------------------------- | --------------- |
+| GET    | `/api/work-sessions?from=<ms>&to=<ms>` | `WorkSession[]` |
 
 The answer holds the [work sessions](statistics.md) of the user that started in the range. `from` and `to` are epoch
 milliseconds. `from` is inclusive and `to` is exclusive.
 
 ## Web Push
 
-| Method | Path | Answer |
-| --- | --- | --- |
-| GET | `/api/push/key` | `PushKeyResponse` |
-| POST | `/api/push/subscribe` | 204 |
-| DELETE | `/api/push/subscribe` | 204 |
+| Method | Path                  | Answer            |
+| ------ | --------------------- | ----------------- |
+| GET    | `/api/push/key`       | `PushKeyResponse` |
+| POST   | `/api/push/subscribe` | 204               |
+| DELETE | `/api/push/subscribe` | 204               |
 
 The key is the deployment's VAPID public key. A browser reads it before it [subscribes](notifications.md). POST accepts
 a `PushSubscribeBody` shaped like the browser's own `PushSubscription.toJSON()`, with the endpoint, the encryption keys,

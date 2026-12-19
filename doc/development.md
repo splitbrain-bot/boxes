@@ -6,17 +6,17 @@ This document gives an overview of the repository layout, the technologies in us
 
 Each top-level directory is a self-contained package with its own lock file.
 
-| Directory | Contains |
-|---|---|
-| `orchestrator/` | The [backend service](orchestrator.md). Node.js and Fastify, written in TypeScript. Serves the REST API, the dashboard bundle and the `/ws` gateways, drives Docker through dockerode, stores state in SQLite (better-sqlite3). Request and response bodies are validated with zod. |
-| `dashboard/` | The frontend. A React 19 single-page app with React Router, zustand for state, assistant-ui (shadcn-style, sources committed under `src/components/assistant-ui/`) for the chat, Tailwind CSS 4 for styling, xterm.js for the terminal, shiki for syntax highlighting. |
-| `proxy/` | The [egress proxy](egress.md). Node.js and TypeScript, built on mockttp. The only route out of a box network; swaps placeholder tokens for real credentials on the wire. |
-| `files/` | The [file service](files.md) `boxes-files`. The orchestrator reads and writes the files of a box through it. Node.js and TypeScript, no runtime dependencies. |
-| `shared/` | Plain TypeScript modules imported by the orchestrator, the dashboard and the file service: the ACP vocabulary, the REST types, the terminal subprotocol, the file service protocol. There is no build step; the consumers import the sources directly. |
-| `box-image/` | The Dockerfile and support files of the [box images](custom-images.md), the base image and the full image. |
-| `tests/` | `smoke-test.sh`, the security smoke test (see below). |
-| `doc/` | Topic documentation. |
-| `.github/workflows/` | The CI pipeline. |
+| Directory            | Contains                                                                                                                                                                                                                                                                            |
+| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `orchestrator/`      | The [backend service](orchestrator.md). Node.js and Fastify, written in TypeScript. Serves the REST API, the dashboard bundle and the `/ws` gateways, drives Docker through dockerode, stores state in SQLite (better-sqlite3). Request and response bodies are validated with zod. |
+| `dashboard/`         | The frontend. A React 19 single-page app with React Router, zustand for state, assistant-ui (shadcn-style, sources committed under `src/components/assistant-ui/`) for the chat, Tailwind CSS 4 for styling, xterm.js for the terminal, shiki for syntax highlighting.              |
+| `proxy/`             | The [egress proxy](egress.md). Node.js and TypeScript, built on mockttp. The only route out of a box network; swaps placeholder tokens for real credentials on the wire.                                                                                                            |
+| `files/`             | The [file service](files.md) `boxes-files`. The orchestrator reads and writes the files of a box through it. Node.js and TypeScript, no runtime dependencies.                                                                                                                       |
+| `shared/`            | Plain TypeScript modules imported by the orchestrator, the dashboard and the file service: the ACP vocabulary, the REST types, the terminal subprotocol, the file service protocol. There is no build step; the consumers import the sources directly.                              |
+| `box-image/`         | The Dockerfile and support files of the [box images](custom-images.md), the base image and the full image.                                                                                                                                                                          |
+| `tests/`             | `smoke-test.sh`, the security smoke test (see below).                                                                                                                                                                                                                               |
+| `doc/`               | Topic documentation.                                                                                                                                                                                                                                                                |
+| `.github/workflows/` | The CI pipeline.                                                                                                                                                                                                                                                                    |
 
 ## Technologies
 

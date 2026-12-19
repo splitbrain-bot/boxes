@@ -135,10 +135,10 @@ configuration is read, and submodules are not fetched.
 (`orchestrator/src/harness.ts`). A box can have threads of each harness, and each agent reads only its own
 directories:
 
-| Content | Claude | Codex | opencode |
-| --- | --- | --- | --- |
-| Instructions | `~/.claude/CLAUDE.md` | `~/.codex/AGENTS.md` | `~/.config/opencode/AGENTS.md` |
-| Skills | `~/.claude/skills/<name>/SKILL.md` | `~/.agents/skills/<name>/SKILL.md` | `~/.agents/skills/<name>/SKILL.md` |
+| Content      | Claude                             | Codex                              | opencode                           |
+| ------------ | ---------------------------------- | ---------------------------------- | ---------------------------------- |
+| Instructions | `~/.claude/CLAUDE.md`              | `~/.codex/AGENTS.md`               | `~/.config/opencode/AGENTS.md`     |
+| Skills       | `~/.claude/skills/<name>/SKILL.md` | `~/.agents/skills/<name>/SKILL.md` | `~/.agents/skills/<name>/SKILL.md` |
 
 Codex and opencode read the same skill directory, so the tar holds each skill in it only once. opencode can also read
 the instructions and skills of Claude Code. The orchestrator turns this off with `OPENCODE_DISABLE_CLAUDE_CODE`, so

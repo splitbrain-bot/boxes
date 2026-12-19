@@ -4,14 +4,14 @@ A deployment has one Docker volume, `boxes-data`. Compose mounts it at `/data` i
 of `DATA_DIR`. Everything that must survive a restart is in this volume. The egress proxy has no volume at all, and
 keeps its rules and credentials in memory only.
 
-| In the volume | Contents | In a box container |
-| --- | --- | --- |
-| `boxes.db` | the boxes, threads, settings, credentials, the work log and the generated keys | not mounted |
-| `orchestrator.lock` | the claim of the running orchestrator | not mounted |
-| `workspaces/<box id>` | the files an agent works on | `/workspace`, read and write |
-| `homes/<box id>` | the home directory of the agent account | `/home/agent`, read and write |
-| `nix/<box id>` | the Nix store of the box | `/nix`, read and write |
-| `skill-repos/<repo id>` | the checkout of a skill repository of an [agent set](agent-sets.md) | not mounted |
+| In the volume           | Contents                                                                       | In a box container            |
+| ----------------------- | ------------------------------------------------------------------------------ | ----------------------------- |
+| `boxes.db`              | the boxes, threads, settings, credentials, the work log and the generated keys | not mounted                   |
+| `orchestrator.lock`     | the claim of the running orchestrator                                          | not mounted                   |
+| `workspaces/<box id>`   | the files an agent works on                                                    | `/workspace`, read and write  |
+| `homes/<box id>`        | the home directory of the agent account                                        | `/home/agent`, read and write |
+| `nix/<box id>`          | the Nix store of the box                                                       | `/nix`, read and write        |
+| `skill-repos/<repo id>` | the checkout of a skill repository of an [agent set](agent-sets.md)            | not mounted                   |
 
 `/tmp` is the one path in the container with no source in the volume. It is memory, 512 MB large, and empty at each
 start. Every other path comes from the box image, and the root filesystem is read only, so an agent writes only in the

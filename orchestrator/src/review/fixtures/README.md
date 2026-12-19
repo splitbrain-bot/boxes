@@ -32,12 +32,12 @@ scratch, which is the half of the contract that matters.
 
 What each covers:
 
-| Fixture | Covers |
-|---|---|
-| `plain.md` | The shape of the document: heading, start date, one file, one annotation with its context |
-| `many-files-and-lines.md` | Files sorted lexicographically, lines numerically, regardless of insertion order |
-| `structural-markdown-in-comment.md` | A comment holding a line heading, a file heading and a horizontal rule, and where the escaping backslash goes |
-| `comment-ending-in-numbered-block.md` | The case the `context` marker exists for: a comment whose own code sample looks exactly like a context block |
-| `no-language-for-the-file.md` | A file whose extension names no language, so the fence carries the marker alone |
-| `line-out-of-range-has-no-context.md` | An annotation past the end of its file, which records no context and writes no fence |
-| `blank-and-indented-context.md` | Blank and indented context lines, including the trailing space a blank one leaves behind |
+| Fixture                               | Covers                                                                                                        |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `plain.md`                            | The shape of the document: heading, start date, one file, one annotation with its context                     |
+| `many-files-and-lines.md`             | Files sorted lexicographically, lines numerically, regardless of insertion order                              |
+| `structural-markdown-in-comment.md`   | A comment holding a line heading, a file heading and a horizontal rule, and where the escaping backslash goes |
+| `comment-ending-in-numbered-block.md` | The case the `context` marker exists for: a comment whose own code sample looks exactly like a context block  |
+| `no-language-for-the-file.md`         | A file whose extension names no language, so the fence carries the marker alone                               |
+| `line-out-of-range-has-no-context.md` | An annotation past the end of its file, which records no context and writes no fence                          |
+| `blank-and-indented-context.md`       | Blank and indented context lines, including the trailing space a blank one leaves behind                      |
