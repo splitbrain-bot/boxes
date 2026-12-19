@@ -1,7 +1,7 @@
 "use client";
 
 import { type FC, useEffect, useState } from "react";
-import { useAuiState } from "@assistant-ui/react";
+import { INTERNAL } from "@assistant-ui/react";
 import type { SyntaxHighlighterProps } from "@assistant-ui/react-markdown";
 
 import { ImageZoom } from "@/components/assistant-ui/elements/image";
@@ -74,7 +74,8 @@ export const MermaidDiagram: FC<SyntaxHighlighterProps> = ({
   code,
   components: { Pre, Code },
 }) => {
-  const streaming = useAuiState((s) => s.part.status.type === "running");
+  // The reveal of the text can outlast the turn, and a partial diagram can draw.
+  const streaming = INTERNAL.useSmoothStatus((s) => s.type === "running");
   const dark = useMediaQuery("(prefers-color-scheme: dark)");
   const [result, setResult] = useState<{
     code: string;

@@ -1,7 +1,7 @@
 "use client";
 
 import { type CSSProperties, type FC, Fragment, useEffect, useState } from "react";
-import { useAuiState } from "@assistant-ui/react";
+import { INTERNAL } from "@assistant-ui/react";
 import type { SyntaxHighlighterProps } from "@assistant-ui/react-markdown";
 
 import { type Token, tokenizeLines } from "@/lib/highlight";
@@ -23,7 +23,8 @@ export const CodeHighlight: FC<SyntaxHighlighterProps> = ({
   language,
   components: { Pre, Code },
 }) => {
-  const streaming = useAuiState((s) => s.part.status.type === "running");
+  // The reveal of the text can outlast the turn.
+  const streaming = INTERNAL.useSmoothStatus((s) => s.type === "running");
   const [result, setResult] = useState<{
     code: string;
     language: string;
