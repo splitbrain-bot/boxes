@@ -93,12 +93,12 @@ adapters and their agents.
 
 ## Box layout
 
-| Path | Source | Access |
-| --- | --- | --- |
-| `/workspace` | the box's workspace directory | read and write |
-| `/home/agent` | the box's home directory | read and write |
-| `/nix` | the box's Nix store directory | read and write |
-| `/tmp` | memory | read and write, empty at each start |
+| Path          | Source                        | Access                              |
+| ------------- | ----------------------------- | ----------------------------------- |
+| `/workspace`  | the box's workspace directory | read and write                      |
+| `/home/agent` | the box's home directory      | read and write                      |
+| `/nix`        | the box's Nix store directory | read and write                      |
+| `/tmp`        | memory                        | read and write, empty at each start |
 
 The three persistent directories stay when a box stops and survive a box image change. They are removed only when the
 box is deleted. See [storage](storage.md).

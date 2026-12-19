@@ -295,19 +295,19 @@
  * 6px padding of each trigger. The gap stays next to prose.
  */
 [data-slot="aui_assistant-message-root"]:has(
-  > [data-slot="aui_assistant-message-content"] > [data-slot="aui_chain-of-thought"]
-):not(
-  :has(
-    > [data-slot="aui_assistant-message-content"]
-      > :last-child:not(
-        [data-slot="aui_chain-of-thought"],
-        [data-slot="aui_assistant-message-indicator"]
-      )
+    > [data-slot="aui_assistant-message-content"] > [data-slot="aui_chain-of-thought"]
+  ):not(
+    :has(
+      > [data-slot="aui_assistant-message-content"]
+        > :last-child:not(
+          [data-slot="aui_chain-of-thought"],
+          [data-slot="aui_assistant-message-indicator"]
+        )
+    )
   )
-)
-+ [data-slot="aui_assistant-message-root"]:has(
-  > [data-slot="aui_assistant-message-content"] > :first-child[data-slot="aui_chain-of-thought"]
-) {
+  + [data-slot="aui_assistant-message-root"]:has(
+    > [data-slot="aui_assistant-message-content"] > :first-child[data-slot="aui_chain-of-thought"]
+  ) {
   margin-top: calc(-6 * var(--spacing));
 }
 

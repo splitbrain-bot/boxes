@@ -2,10 +2,10 @@
 
 Boxes publishes two box images:
 
-| Image | Contents |
-| --- | --- |
+| Image                               | Contents                                                                                                                                                                                                                    |
+| ----------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `ghcr.io/splitbrain/boxes/box-base` | Everything a box needs to work with the orchestrator: the agent account, Node, Claude Code and Codex with their ACP adapters, `git`, `gh`, `glab`, `devtunnel`, `tmux`, `rg`, `jq`, `less`, the file service and the setup. |
-| `ghcr.io/splitbrain/boxes/box` | The base image with Go, Rust, PHP, Python, Nix, Playwright with Chromium, and tools for documents, archives and databases. This is the default of `BOX_IMAGE`. |
+| `ghcr.io/splitbrain/boxes/box`      | The base image with Go, Rust, PHP, Python, Nix, Playwright with Chromium, and tools for documents, archives and databases. This is the default of `BOX_IMAGE`.                                                              |
 
 A custom image starts from `box-base` and adds the tools that the projects need. To use it, set
 [`BOX_IMAGE`](environment.md) to its reference. The orchestrator pulls it like the default image.
@@ -49,12 +49,12 @@ the image.
 
 Do not replace or remove these files of the base image:
 
-| File | Purpose |
-| --- | --- |
+| File                           | Purpose                                                                             |
+| ------------------------------ | ----------------------------------------------------------------------------------- |
 | `/usr/local/bin/entrypoint.sh` | Holds the container open, under `tini` as PID 1. Keep the `ENTRYPOINT` of the base. |
-| `/usr/local/bin/boxes-files` | The [file service](files.md). |
-| `/usr/local/bin/boxes-setup` | The setup of the home after each start of a box. |
-| `/usr/local/share/boxes/home` | The files of a new home. Add files here, but keep the files of the base. |
+| `/usr/local/bin/boxes-files`   | The [file service](files.md).                                                       |
+| `/usr/local/bin/boxes-setup`   | The setup of the home after each start of a box.                                    |
+| `/usr/local/share/boxes/home`  | The files of a new home. Add files here, but keep the files of the base.            |
 
 ## Skills
 

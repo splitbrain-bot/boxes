@@ -806,7 +806,7 @@ function contextMatchesAt(fileLines: string[], context: string[], fromLine: numb
 function findContext(fileLines: string[], context: string[], near: number): number {
   const limit = fileLines.length - context.length + 1;
   if (context.length === 0 || limit < 1) return 0;
-  const from = near < 1 ? 1 : near;
+  const from = Math.max(near, 1);
 
   const reach = Math.max(from - 1, limit - from);
   for (let d = 0; d <= reach; d++) {

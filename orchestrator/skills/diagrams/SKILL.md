@@ -66,4 +66,3 @@ PUPPETEER_EXECUTABLE_PATH=/usr/local/bin/chromium \
   exits with a status that is not zero. Fix the source and render again.
 - Open the PNG file to look at the result. Use `-o diagram.svg` to get an
   SVG file instead.
-

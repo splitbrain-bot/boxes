@@ -6,14 +6,14 @@ runs as the `agent` account.
 
 ## Users
 
-| Feature | Operations |
-| --- | --- |
-| [Code review](review.md) | list a directory, find the repositories, run git, read and save a file, read and write `REVIEW.md`, delete the review |
-| Attachments of a [thread](threads.md) | create the attachment directory, store an attachment |
-| [Files](rest.md#files) | download a file of the workspace, the home or `/tmp` |
-| [Disk usage](storage.md#disk-usage) | measure the size of the workspace, the home and the Nix store |
-| [Box setup](boxes.md#the-setup) | write the CA and the git configuration into the home |
-| [Agent sets](agent-sets.md) | install the merged set into the home |
+| Feature                               | Operations                                                                                                            |
+| ------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| [Code review](review.md)              | list a directory, find the repositories, run git, read and save a file, read and write `REVIEW.md`, delete the review |
+| Attachments of a [thread](threads.md) | create the attachment directory, store an attachment                                                                  |
+| [Files](rest.md#files)                | download a file of the workspace, the home or `/tmp`                                                                  |
+| [Disk usage](storage.md#disk-usage)   | measure the size of the workspace, the home and the Nix store                                                         |
+| [Box setup](boxes.md#the-setup)       | write the CA and the git configuration into the home                                                                  |
+| [Agent sets](agent-sets.md)           | install the merged set into the home                                                                                  |
 
 ## Lifetime
 
@@ -41,21 +41,21 @@ the `path` query names a file relative to `/workspace`, and the body holds the b
 path, in `/workspace`, `/home/agent` or `/tmp`. Each request is its own HTTP/2 stream, so several requests run at the
 same time on one connection. A download is streamed to the browser.
 
-| Request | Operation |
-| --- | --- |
-| `GET /list` | the plain files and directories of one directory, at most 2,000 |
-| `POST /find-repos` | the directories that hold a `.git`, breadth first, with the limits in the body |
-| `POST /git` | run git in one directory, with the arguments and the limits in the body, at most 8 at the same time |
-| `GET /stat` | the type and the size of one path |
-| `GET /read` | the start of one file, up to the `cap` in the query, with its hash in the `ETag` header |
-| `GET /raw` | the whole file, as a stream |
-| `PUT /file` | replace one file with the body |
-| `DELETE /file` | remove one file |
-| `POST /mkdir` | create one directory |
-| `POST /create` | write the body under the first free name in a directory |
-| `GET /size` | the apparent size of the workspace, the home and the Nix store |
-| `POST /setup-files` | write the files of the orchestrator in the body into the home |
-| `POST /agent-set` | install the agent set in the body |
+| Request             | Operation                                                                                           |
+| ------------------- | --------------------------------------------------------------------------------------------------- |
+| `GET /list`         | the plain files and directories of one directory, at most 2,000                                     |
+| `POST /find-repos`  | the directories that hold a `.git`, breadth first, with the limits in the body                      |
+| `POST /git`         | run git in one directory, with the arguments and the limits in the body, at most 8 at the same time |
+| `GET /stat`         | the type and the size of one path                                                                   |
+| `GET /read`         | the start of one file, up to the `cap` in the query, with its hash in the `ETag` header             |
+| `GET /raw`          | the whole file, as a stream                                                                         |
+| `PUT /file`         | replace one file with the body                                                                      |
+| `DELETE /file`      | remove one file                                                                                     |
+| `POST /mkdir`       | create one directory                                                                                |
+| `POST /create`      | write the body under the first free name in a directory                                             |
+| `GET /size`         | the apparent size of the workspace, the home and the Nix store                                      |
+| `POST /setup-files` | write the files of the orchestrator in the body into the home                                       |
+| `POST /agent-set`   | install the agent set in the body                                                                   |
 
 Each reply has the header `boxes-files-version`.
 

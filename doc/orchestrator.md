@@ -10,29 +10,29 @@ reverse proxy in front of it. See [Docker Compose setup](compose.md).
 
 One port, `PORT`, carries all of it:
 
-| Path | Contents |
-| --- | --- |
-| `/` | the dashboard bundle |
-| `/api` | the [REST API](rest.md) |
-| `/ws/boxes/:id/…/acp` | the [ACP gateway](acp.md) |
+| Path                     | Contents                    |
+| ------------------------ | --------------------------- |
+| `/`                      | the dashboard bundle        |
+| `/api`                   | the [REST API](rest.md)     |
+| `/ws/boxes/:id/…/acp`    | the [ACP gateway](acp.md)   |
 | `/ws/boxes/:id/terminal` | the [terminal](terminal.md) |
-| `/healthz`, `/readyz` | liveness and readiness |
+| `/healthz`, `/readyz`    | liveness and readiness      |
 
 A WebSocket upgrade must present the token of the box that its path names. The dashboard reads that token from the REST
 API first.
 
 ## What it manages
 
-| Subject | What the orchestrator does |
-| --- | --- |
-| [Boxes](boxes.md) | Creates, starts, stops, repairs and deletes the containers, networks and directories. |
-| [Threads](threads.md) | Starts the adapters, routes the ACP messages, and records the mode and settings. |
-| [Agent sets](agent-sets.md) | Stores them, and writes the merged set into a box at each start. |
-| [Credentials](credentials.md) | Stores and refreshes the secrets, and runs the login flows. |
-| [Egress](egress.md) | Pushes the policy to the egress proxy, and attaches the proxy to each box network. |
-| [Review](review.md) | Reads and writes the workspace through the [file service](files.md), and runs git in the box. |
-| [Notifications](notifications.md) | Sends a Web Push message when a thread needs a person. |
-| Tunnels | Remembers which box hosts which dev tunnel, and deletes the tunnels that nothing hosts. |
+| Subject                           | What the orchestrator does                                                                    |
+| --------------------------------- | --------------------------------------------------------------------------------------------- |
+| [Boxes](boxes.md)                 | Creates, starts, stops, repairs and deletes the containers, networks and directories.         |
+| [Threads](threads.md)             | Starts the adapters, routes the ACP messages, and records the mode and settings.              |
+| [Agent sets](agent-sets.md)       | Stores them, and writes the merged set into a box at each start.                              |
+| [Credentials](credentials.md)     | Stores and refreshes the secrets, and runs the login flows.                                   |
+| [Egress](egress.md)               | Pushes the policy to the egress proxy, and attaches the proxy to each box network.            |
+| [Review](review.md)               | Reads and writes the workspace through the [file service](files.md), and runs git in the box. |
+| [Notifications](notifications.md) | Sends a Web Push message when a thread needs a person.                                        |
+| Tunnels                           | Remembers which box hosts which dev tunnel, and deletes the tunnels that nothing hosts.       |
 
 The orchestrator does no agent work itself. An agent runs in a box, and an adapter makes it available over ACP.
 
@@ -59,15 +59,15 @@ directory logs the conflict and stops.
 Loops run beside the requests. Each tick asserts a state again, so a failed tick is logged and the next tick does
 its work. A tick that is slower than the interval skips the next tick.
 
-| Loop | Interval | Each tick |
-| --- | --- | --- |
-| Idle reaper | 1 minute | Stops the idle boxes, drops unused gateway state, and removes stray Docker objects. |
-| Proxy reconcile | 1 minute | Repairs the isolation of each running box, which attaches the egress proxy to its network again, and pushes the policy. A box with an operation in flight is skipped until the next tick. |
-| Credential refresh | 1 minute | Renews the stored access tokens before they expire. |
-| Tunnel reconcile | 1 minute | Reads the dev tunnels that the boxes host, and deletes the unused ones. |
-| Skill repository refresh | 1 minute | Removes the checkouts that no repository uses, and pulls each [skill repository](agent-sets.md) that has no pull yet or whose last pull is older than one day. |
-| Image refresh | `BOX_IMAGE_PULL_MINUTES` | Pulls `BOX_IMAGE` again. |
-| Work log purge | 1 hour | Deletes the [work sessions](statistics.md) that are older than `WORK_LOG_DAYS`. |
+| Loop                     | Interval                 | Each tick                                                                                                                                                                                 |
+| ------------------------ | ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Idle reaper              | 1 minute                 | Stops the idle boxes, drops unused gateway state, and removes stray Docker objects.                                                                                                       |
+| Proxy reconcile          | 1 minute                 | Repairs the isolation of each running box, which attaches the egress proxy to its network again, and pushes the policy. A box with an operation in flight is skipped until the next tick. |
+| Credential refresh       | 1 minute                 | Renews the stored access tokens before they expire.                                                                                                                                       |
+| Tunnel reconcile         | 1 minute                 | Reads the dev tunnels that the boxes host, and deletes the unused ones.                                                                                                                   |
+| Skill repository refresh | 1 minute                 | Removes the checkouts that no repository uses, and pulls each [skill repository](agent-sets.md) that has no pull yet or whose last pull is older than one day.                            |
+| Image refresh            | `BOX_IMAGE_PULL_MINUTES` | Pulls `BOX_IMAGE` again.                                                                                                                                                                  |
+| Work log purge           | 1 hour                   | Deletes the [work sessions](statistics.md) that are older than `WORK_LOG_DAYS`.                                                                                                           |
 
 ## Boot
 

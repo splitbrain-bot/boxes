@@ -108,4 +108,3 @@ between with a 412 — the one refusal the reviewer can overrule, because both v
 refuses outright a file that the endpoint could not read fully: saving back a truncated read would delete the rest. A
 separate limit applies only in the browser: past 8,000 lines the file renders as one plain block, without line comments
 or edit mode.
-

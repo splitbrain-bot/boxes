@@ -63,11 +63,11 @@ volumes:
 
 This starts two services and one named volume:
 
-| Resource | Purpose |
-| --- | --- |
-| `orchestrator` | Serves the dashboard, the API, and the WebSocket gateways on port 3000. Manages the box containers. |
-| `egress-proxy` | The only route out of a box's private network. Applies egress policy and swaps in the credentials. |
-| `boxes-data` | The volume with the database, the generated keys, and the workspace, home, and Nix store of each box. |
+| Resource       | Purpose                                                                                               |
+| -------------- | ----------------------------------------------------------------------------------------------------- |
+| `orchestrator` | Serves the dashboard, the API, and the WebSocket gateways on port 3000. Manages the box containers.   |
+| `egress-proxy` | The only route out of a box's private network. Applies egress policy and swaps in the credentials.    |
+| `boxes-data`   | The volume with the database, the generated keys, and the workspace, home, and Nix store of each box. |
 
 You are expected to edit this file. The `user`, `group_add`, and `environment` sections above show the settings most
 deployments change first: the user and group that own the workspace files. See [Environment variables](environment.md)

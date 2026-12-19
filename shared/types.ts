@@ -904,12 +904,7 @@ export interface BoxEgressProfileBody {
 
 /** The git status of a file, as the review tree colours it. */
 export type ReviewFileStatus =
-  | 'modified'
-  | 'staged'
-  | 'untracked'
-  | 'added'
-  | 'deleted'
-  | 'conflict';
+  'modified' | 'staged' | 'untracked' | 'added' | 'deleted' | 'conflict';
 
 /** The change to a line of a file, relative to the base revision. */
 export type ReviewLineChange = 'added' | 'modified';
@@ -1263,8 +1258,7 @@ export interface McpConnectBody {
  * together with the redirect URI that the client needs.
  */
 export type McpConnectAnswer =
-  | { authorizationUrl: string }
-  | { needsClient: true; redirectUri: string };
+  { authorizationUrl: string } | { needsClient: true; redirectUri: string };
 
 /** Body of the request that ends an OAuth login, with the parameters of the redirect to the dashboard. */
 export interface McpCallbackBody {

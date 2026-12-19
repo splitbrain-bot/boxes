@@ -1,4 +1,3 @@
-
 ## Browsers in this container
 
 Chromium is already installed, at the revision this image's Playwright wants,

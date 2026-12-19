@@ -24,14 +24,14 @@ The cluster must have:
 
 ## Resources
 
-| Resource | Purpose |
-| --- | --- |
-| Namespace `boxes` | Holds all of Boxes. The `restricted` Pod Security Standard applies to each pod in it. |
-| Deployment `boxes-orchestrator` | The orchestrator, as one replica that runs as uid 1000 with a read-only root filesystem. |
-| Role `boxes-orchestrator` | Lets the orchestrator manage pods, claims and network policies, exec into pods, and read the proxy Service. It has no rights outside the namespace. |
-| Claim `boxes-orchestrator-data` | The database, the generated keys and the skill repositories. |
-| Deployment and Service `boxes-egress-proxy` | The egress proxy. |
-| Ingress `boxes-orchestrator` | The way in from outside the cluster. |
+| Resource                                    | Purpose                                                                                                                                             |
+| ------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Namespace `boxes`                           | Holds all of Boxes. The `restricted` Pod Security Standard applies to each pod in it.                                                               |
+| Deployment `boxes-orchestrator`             | The orchestrator, as one replica that runs as uid 1000 with a read-only root filesystem.                                                            |
+| Role `boxes-orchestrator`                   | Lets the orchestrator manage pods, claims and network policies, exec into pods, and read the proxy Service. It has no rights outside the namespace. |
+| Claim `boxes-orchestrator-data`             | The database, the generated keys and the skill repositories.                                                                                        |
+| Deployment and Service `boxes-egress-proxy` | The egress proxy.                                                                                                                                   |
+| Ingress `boxes-orchestrator`                | The way in from outside the cluster.                                                                                                                |
 
 Optional [settings](environment.md) go into a ConfigMap `boxes-settings` in the namespace. The orchestrator reads it at
 its start.
@@ -40,11 +40,11 @@ its start.
 
 The orchestrator makes these objects for each box:
 
-| Object | Name | Contents |
-| --- | --- | --- |
-| Pod | `box-<id>` | The box. The orchestrator makes it at each start and deletes it at each stop. |
-| Claim | `box-<id>` | The workspace, the home and the Nix store, in the directories `workspace`, `home` and `nix` of one volume. Its size is `BOX_STORAGE_SIZE`. |
-| Network policy | `box-<id>` | Allows connections to the egress proxy pods on the proxy port, and nothing else. |
+| Object         | Name       | Contents                                                                                                                                   |
+| -------------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| Pod            | `box-<id>` | The box. The orchestrator makes it at each start and deletes it at each stop.                                                              |
+| Claim          | `box-<id>` | The workspace, the home and the Nix store, in the directories `workspace`, `home` and `nix` of one volume. Its size is `BOX_STORAGE_SIZE`. |
+| Network policy | `box-<id>` | Allows connections to the egress proxy pods on the proxy port, and nothing else.                                                           |
 
 The proxy URL in a box names the cluster IP of the proxy Service, so the processes in a box need no DNS. The
 orchestrator reads the Service at its start, and it must be started again when the Service gets a new cluster IP.
