@@ -24,9 +24,9 @@
 # Build arguments the test stages check the images against. A stage sees one
 # only after it names it again with a bare ARG.
 ARG NODE_MAJOR=26
-ARG NIX_VERSION=2.34.8
-ARG CODEX_VERSION=0.169.0
-ARG OPENCODE_VERSION=2.3.0
+ARG NIX_VERSION=2.36.1
+ARG CODEX_VERSION=0.178.0
+ARG OPENCODE_VERSION=2.6.4
 
 # The agent's own account, and the defaults of the orchestrator's BOX_UID and
 # BOX_GID. 1020 keeps clear of the ubuntu user at 1000, which is often a
@@ -108,9 +108,9 @@ RUN install -d -m 0755 /usr/share/keyrings \
 # GitLab CLI, for the same flow on GitLab. It has no apt repository, so the
 # version and the checksum of each .deb are pinned here. The package depends
 # only on git, so dpkg installs it directly.
-ARG GLAB_VERSION=1.119.0
-ARG GLAB_SHA256_AMD64=95a9ca105518dec7f70ee403d98501402a5fda154c406f4f4cd6696928d3a098
-ARG GLAB_SHA256_ARM64=70987a8bab6970d0d042d73d0f06b9d56ecb9abb88c7137c742f1c11b19350e0
+ARG GLAB_VERSION=1.140.0
+ARG GLAB_SHA256_AMD64=ae615c2ab15169ab257f757732c52bf41ec884214d50281e03200bd70f2e0ede
+ARG GLAB_SHA256_ARM64=4c9e0359204ad51558b5c4fc8540b5b6c85681c2eec1da54585f23e815f16a0a
 RUN arch="$(dpkg --print-architecture)" \
  && case "$arch" in \
       amd64) sha="$GLAB_SHA256_AMD64" ;; \
@@ -131,9 +131,9 @@ RUN arch="$(dpkg --print-architecture)" \
 # directory, and the step removes it there.
 #
 # The CLI is a .NET program, and .NET aborts at start without ICU.
-ARG DEVTUNNEL_VERSION=1.0.2094+24665e6583
-ARG DEVTUNNEL_SHA256_AMD64=2aa6c41aaf7840427e84b7e1e99be5b826a9966fc027ddf61dc0f69b68db060b
-ARG DEVTUNNEL_SHA256_ARM64=efac378f9ffb40914935fbd2361543088b50cd62248372df06c243e6f7c49cc8
+ARG DEVTUNNEL_VERSION=1.0.2214+1f0bfebb14
+ARG DEVTUNNEL_SHA256_AMD64=cd6e57213281b8fa41962e827e0068e0292601a3bf622250a774fc5956904b0a
+ARG DEVTUNNEL_SHA256_ARM64=dee0ac5e3867906d0e995f1f316b565f7052ad251983ed27f5d31a08a5270f5e
 RUN apt-get update && apt-get install -y --no-install-recommends libicu78 \
  && rm -rf /var/lib/apt/lists/* \
  && case "$(dpkg --print-architecture)" in \
@@ -157,7 +157,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends libicu78 \
 # /usr/local.
 RUN npm install -g --prefix /usr/local \
       @anthropic-ai/claude-code@^2 \
-      @agentclientprotocol/claude-agent-acp@^0.108.0 \
+      @agentclientprotocol/claude-agent-acp@^0.118.1 \
  && npm cache clean --force
 
 # The Codex CLI and its ACP adapter, both pinned exactly.
@@ -170,7 +170,7 @@ RUN npm install -g --prefix /usr/local \
 ARG CODEX_VERSION
 RUN npm install -g --prefix /usr/local @openai/codex@${CODEX_VERSION} \
  && npm install -g --prefix /usr/local --omit=optional \
-      @agentclientprotocol/codex-acp@2.7.0 \
+      @agentclientprotocol/codex-acp@2.16.1 \
  && npm cache clean --force
 ENV CODEX_PATH=/usr/local/bin/codex
 
@@ -379,10 +379,10 @@ ENTRYPOINT ["/usr/bin/tini", "--", "/usr/local/bin/entrypoint.sh"]
 # nix copy checks the cache's signature for the pinned store path. A bump
 # changes both paths and NIX_VERSION above. The stage runs on the build
 # platform, because copying a store path executes nothing.
-FROM --platform=$BUILDPLATFORM nixos/nix:2.35.2 AS nix-static
+FROM --platform=$BUILDPLATFORM nixos/nix:2.36.1 AS nix-static
 ARG TARGETARCH
-ARG NIX_STATIC_AMD64=/nix/store/vx0h5sdb0r7qgsm9fp653f0fi2wn5v7k-nix-static-x86_64-unknown-linux-musl-2.34.8
-ARG NIX_STATIC_ARM64=/nix/store/x7ym2j54zsnws310rv7lg3sqbvhcfani-nix-static-aarch64-unknown-linux-musl-2.34.8
+ARG NIX_STATIC_AMD64=/nix/store/kqbdlbqriyd8lid5mjyra4k25vqmn62k-nix-static-x86_64-unknown-linux-musl-2.36.1
+ARG NIX_STATIC_ARM64=/nix/store/4p1qgw3s0kmalkr8lk0pdzcj4s1syl9b-nix-static-aarch64-unknown-linux-musl-2.36.1
 RUN case "$TARGETARCH" in \
       amd64) path="$NIX_STATIC_AMD64" ;; \
       arm64) path="$NIX_STATIC_ARM64" ;; \
