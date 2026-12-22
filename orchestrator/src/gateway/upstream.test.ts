@@ -2698,6 +2698,16 @@ test('a prompt held open for background work is not the agent still talking', as
       _meta: { claudeCode: { toolName: 'Bash' } },
     },
   });
+  // The adapter reports the end of the cycle also while it holds the prompt open.
+  adapter.notify('session/update', {
+    sessionId: 'acp-gone',
+    update: {
+      sessionUpdate: 'usage_update',
+      used: 41_000,
+      size: 200_000,
+      cost: { amount: 0.42, currency: 'USD' },
+    },
+  });
 
   // Then the agent stops, and the request stays open.
   await expect.poll(() => up.threadState('acp-gone').speaking, { timeout: 5000 }).toBe(false);

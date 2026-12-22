@@ -146,11 +146,13 @@ mode as a config option, and two mechanisms that set the same value can disagree
 
 ### Turn state
 
-ACP has no "turn finished" signal, so the gateway infers it in `gateway/activity.ts`. The Claude adapter ends a
-processing cycle with a `usage_update` that carries a cost, which serves as the end marker; the Codex adapter sends
-none, so the fallback is silence — an update from the agent marks the thread as active, and `AGENT_QUIET_SECONDS`
-without output and without an open foreground tool call marks the thread as stopped. The gateway sends the full state —
-prompt open, agent active, background tasks — to every browser in a `_boxes/turn_state` notification.
+ACP has no "turn finished" signal, so the gateway infers it in `gateway/activity.ts`. The Claude adapter marks each
+processing cycle: a `usage_update` without a cost when a model response starts, and one with a cost at the end. Between
+the two markers the thread is active, also while the model thinks without output. The Codex and opencode adapters send
+no start marker, so the fallback is silence: an update from the agent marks the thread as active, and
+`AGENT_QUIET_SECONDS` without output and without an open foreground tool call marks the thread as stopped. The gateway
+sends the full state — prompt open, agent active, background tasks — to every browser in a `_boxes/turn_state`
+notification.
 
 ### Background work
 

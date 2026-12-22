@@ -183,11 +183,10 @@ const schema = z.object({
   /**
    * The silence in seconds after which the agent of a thread counts as stopped.
    *
-   * `claude-agent-acp` ends each processing cycle with a `usage_update` that
-   * has a cost, and that marker decides before this timer does. `codex-acp`
-   * sends no such update, so every Codex thread depends on this timer. While a
-   * tool call that the agent waits on is open, the thread counts as working,
-   * however long the silence is.
+   * The timer runs only outside a processing cycle of `claude-agent-acp`, and
+   * only while no tool call that the agent waits on is open. The Codex and
+   * opencode adapters mark no cycle start, so their threads depend on this
+   * timer.
    */
   AGENT_QUIET_SECONDS: z.coerce.number().int().positive().default(3),
 
