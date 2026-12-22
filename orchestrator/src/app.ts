@@ -8,7 +8,6 @@ import compress from '@fastify/compress';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import Fastify from 'fastify';
 import type {
-  ApiKeySummary,
   BootResponse,
   CredentialSummary,
   EgressDenial,
@@ -21,12 +20,14 @@ import type {
   ReviewAnnotationsResponse,
   Settings,
   StoredAttachment,
+  UpstreamCaSummary,
   WorkSession,
 } from '../../shared/types.ts';
 import { AgentStore } from './agents.ts';
 import { ApiKeyStore } from './api-keys.ts';
 import { servedTypeFor, storeAttachment } from './attachments.ts';
 import {
+  agentApiKeyBody,
   agentItemBody,
   agentMcpServerBody,
   agentRepoBody,
@@ -45,8 +46,8 @@ import {
   patchSettingsBody,
   pushSubscribeBody,
   pushUnsubscribeBody,
-  putApiKeyBody,
   putCredentialBody,
+  putUpstreamCaBody,
   reviewAnnotationBody,
   reviewBaseBody,
   reviewFileBody,
@@ -334,7 +335,7 @@ export function buildApp(cfg: Config, db: Db, opts: BuildOptions = {}): Orchestr
   // functions below let the stores be built first.
   const credentials = new CredentialStore(db, () => repushPolicy(), cfg.credentialSet);
   const upstreamCas = new UpstreamCaStore(db, () => repushPolicy());
-  const apiKeys = new ApiKeyStore(db, () => repushPolicy(), upstreamCas);
+  const apiKeys = new ApiKeyStore(db, () => repushPolicy());
   const profiles = new EgressProfileStore(db, () => repushPolicy());
   const mcpSecrets = new McpSecretStore(db, () => repushPolicy());
   const egress = new EgressManager(
@@ -369,9 +370,10 @@ export function buildApp(cfg: Config, db: Db, opts: BuildOptions = {}): Orchestr
   }
 
   /**
-   * Lists the boxes that are not deleted, with the egress profile and the MCP
-   * hosts of each, for the egress policy. The MCP hosts are those of the
-   * current agent sets, so a removed server loses its host at once.
+   * Lists the boxes that are not deleted, with the egress profile, the MCP
+   * hosts and the API key hosts of each, for the egress policy. These hosts
+   * come from the current agent sets, so a removed server or key loses its
+   * host at once.
    *
    * @returns The boxes.
    */
@@ -379,17 +381,17 @@ export function buildApp(cfg: Config, db: Db, opts: BuildOptions = {}): Orchestr
     const rows = db.prepare("SELECT * FROM boxes WHERE status != 'deleted'").all() as BoxRow[];
     return rows.map((row) => {
       const profile = profiles.forBox(row.owner, row.egress_profile_id);
-      const servers = agents.mcpSnapshot(
-        row.owner,
-        agents.setsOf(row.id).map((set) => set.id),
-      );
+      const setIds = agents.setsOf(row.id).map((set) => set.id);
       return {
         id: row.id,
         owner: row.owner,
         token: row.proxy_token,
         open: profile.open,
         hosts: profile.hosts,
-        mcpHosts: servers.flatMap((server) => mcpHostPattern(server.url) ?? []),
+        mcpHosts: agents
+          .mcpSnapshot(row.owner, setIds)
+          .flatMap((server) => mcpHostPattern(server.url) ?? []),
+        apiKeyHosts: agents.apiKeysFor(row.owner, setIds).flatMap((key) => key.hosts),
       };
     });
   }
@@ -405,15 +407,12 @@ export function buildApp(cfg: Config, db: Db, opts: BuildOptions = {}): Orchestr
     },
     (owner) => builtinSkills({ hasCredential: (id) => credentials.get(owner, id) !== undefined }),
     mcpSecrets,
-    upstreamCas,
+    apiKeys,
   );
   const mcpOAuth = new McpOAuth(
     mcpSecrets,
     (owner, setId, name) => agents.mcpServer(owner, setId, name),
-    (owner, url) => {
-      const host = mcpHostPattern(url);
-      return host === null ? null : upstreamCas.shared(owner, [host]);
-    },
+    (owner, host, port) => upstreamCas.forHost(owner, host, port),
     opts.mcpFetch,
   );
   // The closure lets the reconciler be built before the manager it reads.
@@ -1024,6 +1023,21 @@ export function buildApp(cfg: Config, db: Db, opts: BuildOptions = {}): Orchestr
     return set;
   });
 
+  /**
+   * Creates an API key, or changes the key under that name. A key goes in and
+   * never comes back out.
+   */
+  app.put('/api/agent-sets/:setId/api-keys', async (req) => {
+    const { setId } = req.params as { setId: string };
+    return agents.putApiKey(userOf(req), setId, parseBody(agentApiKeyBody, req.body));
+  });
+
+  app.delete('/api/agent-sets/:setId/api-keys', async (req) => {
+    const { setId } = req.params as { setId: string };
+    const { name } = req.query as { name?: string };
+    return agents.deleteApiKey(userOf(req), setId, name);
+  });
+
   /** Starts the OAuth login of an MCP server. */
   app.post('/api/agent-sets/:setId/mcp-servers/:name/connect', async (req) => {
     const { setId, name } = req.params as { setId: string; name: string };
@@ -1065,6 +1079,23 @@ export function buildApp(cfg: Config, db: Db, opts: BuildOptions = {}): Orchestr
   // --- Egress profiles ----------------------------------------------------------
 
   app.get('/api/egress-profiles', async (req) => profiles.list(userOf(req)));
+
+  app.get(
+    '/api/upstream-cas',
+    async (req): Promise<UpstreamCaSummary[]> =>
+      upstreamCas.list(userOf(req)).map((row) => upstreamCas.summarize(row)),
+  );
+
+  app.put('/api/upstream-cas', async (req): Promise<UpstreamCaSummary> => {
+    const { host, cert } = parseBody(putUpstreamCaBody, req.body);
+    return upstreamCas.summarize(upstreamCas.put(userOf(req), host, cert));
+  });
+
+  app.delete('/api/upstream-cas', async (req, reply) => {
+    const { host } = req.query as { host?: string };
+    upstreamCas.remove(userOf(req), host ?? '');
+    return reply.code(204).send();
+  });
 
   app.post('/api/egress-profiles', async (req, reply) => {
     const body = parseBody(createEgressProfileBody, req.body);
@@ -1141,28 +1172,6 @@ export function buildApp(cfg: Config, db: Db, opts: BuildOptions = {}): Orchestr
   app.delete('/api/credentials/:id/login/:loginId', async (req, reply) => {
     const { loginId } = req.params as { loginId: string };
     logins.cancel(userOf(req), credentialId(req.params as { id: string }), loginId);
-    return reply.code(204).send();
-  });
-
-  /**
-   * Lists the API keys of the user, with the hosts and the last four
-   * characters of each key. A key goes in through PUT and never comes back out.
-   */
-  app.get(
-    '/api/api-keys',
-    async (req): Promise<ApiKeySummary[]> =>
-      apiKeys.list(userOf(req)).map((row) => apiKeys.summarize(row)),
-  );
-
-  app.put('/api/api-keys/:name', async (req) => {
-    const { name } = req.params as { name: string };
-    const { hosts, secret, upstreamCa } = parseBody(putApiKeyBody, req.body);
-    return apiKeys.summarize(apiKeys.put(userOf(req), name, hosts, secret, upstreamCa));
-  });
-
-  app.delete('/api/api-keys/:name', async (req, reply) => {
-    const { name } = req.params as { name: string };
-    apiKeys.remove(userOf(req), name);
     return reply.code(204).send();
   });
 

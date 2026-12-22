@@ -150,6 +150,8 @@ clears the base back to each repository's own HEAD. The answer says where the ex
 | PUT    | `/api/agent-sets/:setId/mcp-servers`               | `AgentSetDetail`      |
 | DELETE | `/api/agent-sets/:setId/mcp-servers?name=<n>`      | `AgentSetDetail`      |
 | POST   | `/api/agent-sets/:setId/mcp-servers/:name/connect` | `McpConnectAnswer`    |
+| PUT    | `/api/agent-sets/:setId/api-keys`                  | `AgentSetDetail`      |
+| DELETE | `/api/agent-sets/:setId/api-keys?name=<n>`         | `AgentSetDetail`      |
 | POST   | `/api/mcp-oauth/callback`                          | `McpCallbackAnswer`   |
 | POST   | `/api/agent-sets/:setId/repos`                     | 201, `AgentSetDetail` |
 | DELETE | `/api/agent-sets/:setId/repos/:repoId`             | `AgentSetDetail`      |
@@ -162,17 +164,20 @@ mutation answers with the whole set.
 `PUT …/items` accepts an `AgentItemBody` with `name` and `content`, and creates or replaces the skill under that name.
 DELETE removes it.
 
-`PUT …/mcp-servers` accepts an `AgentMcpServerBody` with `name`, `url`, `auth`, `headers` and an optional
-`upstreamCa`. It creates the [MCP server](agent-sets.md#mcp-servers), or it changes the headers and the upstream CA of
-the server with that name. Each header has `name`, `value` and `secret`. A secret header with an empty value keeps the
-stored value. The answer contains each secret header with an empty value. `upstreamCa` holds the
-[upstream CA](credentials.md#other-api-keys) of the host of the server as PEM. An absent `upstreamCa` keeps the stored
-one, and an empty string removes it. DELETE removes the server.
+`PUT …/mcp-servers` accepts an `AgentMcpServer` with `name`, `url`, `auth` and `headers`. It creates the
+[MCP server](agent-sets.md#mcp-servers), or it changes the headers of the server with that name. Each header has
+`name`, `value` and `secret`. A secret header with an empty value keeps the stored value. The answer contains each
+secret header with an empty value. DELETE removes the server.
 
 `POST …/connect` accepts `{ "origin": "…", "clientId"?, "clientSecret"? }` and starts the
 [OAuth login](agent-sets.md#mcp-servers) of the server. `origin` is the origin of the dashboard, and it must be equal
 to the `Origin` header of the request. The answer contains the `authorizationUrl` for the browser. When the server
 needs a client from the user, the answer contains `needsClient: true` and the `redirectUri` for the client.
+
+`PUT …/api-keys` accepts an `ApiKeyBody` with `name`, `hosts` and an optional `secret`. It creates the
+[API key](agent-sets.md#api-keys), or it changes the key with that name. Without a `secret`, the stored key stays. The
+key goes in and never comes back out: the answer contains only the name, the hosts and the last four characters of
+each key. DELETE removes the key.
 
 `POST /api/mcp-oauth/callback` accepts `{ "state": "…", "code"?, "iss"?, "error"?, "errorDescription"? }` with the
 parameters of the redirect. It stores the token and answers with the `setId` of the server. The orchestrator accepts
@@ -197,6 +202,18 @@ set laid over it. Each skill in `skills` names the repository it comes from, or 
 `POST` accepts `{ "name": "…", "open"?, "hosts"? }`, and a profile without `open` is closed. `PATCH` accepts
 `{ "name"?, "open"?, "hosts"? }` and leaves absent fields alone. A DELETE of the default profile gets a 400.
 
+## Upstream CAs
+
+| Method | Path                         | Answer                |
+| ------ | ---------------------------- | --------------------- |
+| GET    | `/api/upstream-cas`          | `UpstreamCaSummary[]` |
+| PUT    | `/api/upstream-cas`          | `UpstreamCaSummary`   |
+| DELETE | `/api/upstream-cas?host=<h>` | 204                   |
+
+A PUT accepts an `UpstreamCaBody` with `host` and `cert`. It stores the [upstream CA](egress.md#upstream-cas) of the
+host pattern, or replaces the stored one. `cert` holds one or more certificates as PEM. The answer contains the host
+pattern, the certificates and the time of the last write. A DELETE of a host pattern without an upstream CA gets a 404.
+
 ## Credentials
 
 | Method | Path                   | Answer                |
@@ -208,20 +225,6 @@ set laid over it. Each skill in `skills` names the repository it comes from, or 
 `:id` is one of `claude`, `openai`, `github`, `gitlab`, `devtunnels`. A PUT accepts a `PutCredentialBody` with `method`
 (`token`, `api_key`, or `oauth`; default `token`) and the `secret`. The secret goes in and never comes back out: every
 answer carries only an account and a status.
-
-## API keys
-
-| Method | Path                  | Answer            |
-| ------ | --------------------- | ----------------- |
-| GET    | `/api/api-keys`       | `ApiKeySummary[]` |
-| PUT    | `/api/api-keys/:name` | `ApiKeySummary`   |
-| DELETE | `/api/api-keys/:name` | 204               |
-
-`:name` is the environment variable of the [API key](credentials.md#other-api-keys). A PUT accepts `hosts`, an optional
-`secret` and an optional `upstreamCa`. A PUT without a `secret` keeps the stored key. `upstreamCa` holds the upstream
-CA of all hosts of the key as PEM. An absent `upstreamCa` keeps the upstream CAs of the hosts, and an empty string
-removes them. The answer holds the name, the hosts, the last four characters of the key, the upstream CA that all
-hosts of the key share, or `null`, and `mixedUpstreamCas`, which is true when the hosts have different upstream CAs.
 
 ## Logins
 

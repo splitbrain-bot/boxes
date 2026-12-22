@@ -225,6 +225,65 @@ test('a box keeps its sets in the order of selection, and a new selection replac
   assert.equal(store.getSet('', web.id).boxCount, 0);
 });
 
+test('the API keys of several sets merge by name, and a later set wins', () => {
+  const key = (name: string, host: string) => ({
+    name,
+    hosts: [host],
+    secret: `sk-${host}-0123456789`,
+  });
+  store.putApiKey('', 'global', key('OPENROUTER_API_KEY', 'openrouter.ai'));
+  store.putApiKey('', 'global', key('KUBE_TOKEN', 'kube.global'));
+  const go = store.createSet('', 'go');
+  const saved = store.putApiKey('', go.id, key('KUBE_TOKEN', 'kube.go'));
+  assert.deepEqual(
+    saved.apiKeys.map((k) => [k.name, k.hosts]),
+    [['KUBE_TOKEN', ['kube.go']]],
+  );
+  assert.ok(!JSON.stringify(saved).includes('sk-kube'));
+
+  const merged = store.apiKeysFor('', [go.id]);
+  assert.deepEqual(
+    merged.map((k) => [k.name, k.hosts]),
+    [
+      ['KUBE_TOKEN', ['kube.go']],
+      ['OPENROUTER_API_KEY', ['openrouter.ai']],
+    ],
+  );
+  assert.deepEqual(
+    store.apiKeysFor('', []).map((k) => k.hosts),
+    [['kube.global'], ['openrouter.ai']],
+  );
+  const preview = store.bundle('', go.id);
+  assert.deepEqual(preview.apiKeys, [
+    { name: 'KUBE_TOKEN', hosts: ['kube.go'] },
+    { name: 'OPENROUTER_API_KEY', hosts: ['openrouter.ai'] },
+  ]);
+  assert.deepEqual(preview.apiKeyOverrides, ['KUBE_TOKEN']);
+
+  store.deleteApiKey('', go.id, 'KUBE_TOKEN');
+  assert.deepEqual(
+    store.apiKeysFor('', [go.id]).map((k) => k.hosts),
+    [['kube.global'], ['openrouter.ai']],
+  );
+});
+
+test('the API keys of a set belong to the owner of the set', () => {
+  const go = store.createSet('alice', 'go');
+  const body = { name: 'KEY', hosts: ['example.com'], secret: 'secret-value' };
+
+  assert.throws(
+    () => store.putApiKey('bob', go.id, body),
+    (err: unknown) => err instanceof HttpError && err.statusCode === 404,
+  );
+  store.putApiKey('alice', go.id, body);
+  assert.throws(
+    () => store.deleteApiKey('bob', go.id, 'KEY'),
+    (err: unknown) => err instanceof HttpError && err.statusCode === 404,
+  );
+  assert.deepEqual(store.apiKeysFor('bob', [go.id]), []);
+  assert.equal(store.apiKeysFor('alice', [go.id]).length, 1);
+});
+
 test('naming the global set as the extra one changes nothing', () => {
   store.putItem('', 'global', { name: 'review', content: 'x' });
   assert.deepEqual(store.bundle('', 'global'), store.bundle('', null));
@@ -620,7 +679,6 @@ test('a bearer token of an MCP server goes into a secret row, and an empty value
       headers: [{ name: 'Authorization', value: '', secret: true }],
       status: null,
       lastError: null,
-      upstreamCa: null,
     },
   ]);
   const stored = db.prepare('SELECT headers FROM agent_mcp_servers').get() as { headers: string };
@@ -804,9 +862,7 @@ test('an OAuth server gets a row without a token, and the editor shows its statu
   };
 
   const saved = mcp.putMcpServer('', id, server);
-  assert.deepEqual(saved.mcpServers, [
-    { ...server, status: 'disconnected', lastError: null, upstreamCa: null },
-  ]);
+  assert.deepEqual(saved.mcpServers, [{ ...server, status: 'disconnected', lastError: null }]);
   const [secret, placeholder] = rowsOf(id, 'todoist').authorization ?? [];
   assert.equal(secret, '');
 
@@ -823,7 +879,6 @@ test('an OAuth server gets a row without a token, and the editor shows its statu
       ...server,
       status: 'failing',
       lastError: 'the server refused the token',
-      upstreamCa: null,
     },
   ]);
   assert.deepEqual(rowsOf(id, 'todoist').authorization, ['Bearer at-1', placeholder]);

@@ -5,10 +5,8 @@ import { join } from 'node:path';
 import { generateCACertificate } from 'mockttp';
 import { afterEach, beforeAll, beforeEach, test } from 'vitest';
 import { AgentStore } from './agents.ts';
-import { ApiKeyStore } from './api-keys.ts';
 import { type Db, openDb } from './db.ts';
 import { HttpError } from './http-error.ts';
-import { McpSecretStore } from './mcp-secrets.ts';
 import { parseUpstreamCa, UpstreamCaStore } from './upstream-cas.ts';
 
 /** The temporary data directory of each test. */
@@ -17,20 +15,12 @@ let dir: string;
 let db: Db;
 /** The store under test. */
 let cas: UpstreamCaStore;
-/** The agent store, which writes the upstream CAs of the MCP servers. */
-let agents: AgentStore;
-/** The id of the global set of the empty user. */
-let setId: string;
+/** The number of calls of the change callback. */
+let changes: number;
 /** A CA certificate as PEM. */
 let caOne: string;
 /** Another CA certificate as PEM. */
 let caTwo: string;
-
-/** The URL of the MCP server of the tests. */
-const MCP_URL = 'https://mcp.internal:8443/mcp';
-
-/** The host pattern of MCP_URL. */
-const MCP_HOST = 'mcp.internal:8443';
 
 beforeAll(async () => {
   caOne = (await generateCACertificate({ subject: { commonName: 'CA one' } })).cert.trim();
@@ -40,16 +30,10 @@ beforeAll(async () => {
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), 'boxes-upstream-cas-'));
   db = openDb(dir);
-  cas = new UpstreamCaStore(db, () => undefined);
-  agents = new AgentStore(
-    db,
-    dir,
-    undefined,
-    undefined,
-    new McpSecretStore(db, () => undefined),
-    cas,
-  );
-  setId = agents.globalId('');
+  changes = 0;
+  cas = new UpstreamCaStore(db, () => {
+    changes += 1;
+  });
 });
 
 afterEach(() => {
@@ -82,57 +66,76 @@ test('a PEM text without a valid certificate is refused', () => {
   assertBadRequest(() => parseUpstreamCa(`${caOne}\n${'#'.repeat(70_000)}`));
 });
 
-test('an MCP server keeps the upstream CA of its host, and a save without one keeps it', () => {
-  const server = { name: 'docs', url: MCP_URL, auth: 'none' as const, headers: [] };
-  agents.putMcpServer('', setId, { ...server, upstreamCa: caOne });
-  assert.equal(agents.getSet('', setId).mcpServers[0]?.upstreamCa, `${caOne}\n`);
+test('a CA is stored under its host pattern in lower case, and a new save replaces it', () => {
+  const row = cas.put('', ' K8S.Internal:6443 ', caOne);
+  assert.equal(row.host, 'k8s.internal:6443');
+  assert.equal(row.cert, `${caOne}\n`);
+  assert.deepEqual(cas.summarize(row), {
+    host: 'k8s.internal:6443',
+    cert: `${caOne}\n`,
+    updatedAt: row.updated_at,
+  });
 
-  agents.putMcpServer('', setId, server);
-  assert.equal(cas.shared('', [MCP_HOST]), `${caOne}\n`);
-
-  agents.putMcpServer('', setId, { ...server, upstreamCa: '' });
-  assert.equal(agents.getSet('', setId).mcpServers[0]?.upstreamCa, null);
+  cas.put('', 'k8s.internal:6443', caTwo);
+  assert.deepEqual(
+    cas.list('').map((ca) => [ca.host, ca.cert]),
+    [['k8s.internal:6443', `${caTwo}\n`]],
+  );
+  assert.equal(changes, 2);
 });
 
-test('an MCP server without https gets no upstream CA, and an empty one leaves the CA of its host', () => {
-  const server = {
-    name: 'docs',
-    url: 'http://mcp.internal:8080/mcp',
-    auth: 'none' as const,
-    headers: [],
-  };
-  assertBadRequest(() => agents.putMcpServer('', setId, { ...server, upstreamCa: caOne }));
-
-  const keys = new ApiKeyStore(db, () => undefined, cas);
-  keys.put('', 'MCP_TOKEN', ['mcp.internal:8080'], 'secret-value', caOne);
-  agents.putMcpServer('', setId, { ...server, upstreamCa: '' });
-  assert.equal(cas.shared('', ['mcp.internal:8080']), `${caOne}\n`);
+test('a CA needs a valid host pattern and a certificate', () => {
+  assertBadRequest(() => cas.put('', '', caOne));
+  assertBadRequest(() => cas.put('', '*', caOne));
+  assertBadRequest(() => cas.put('', 'api.*.internal', caOne));
+  assertBadRequest(() => cas.put('', 'k8s.internal:70000', caOne));
+  assertBadRequest(() => cas.put('', 'k8s.internal', ''));
+  assertBadRequest(() => cas.put('', 'k8s.internal', 'not a certificate'));
+  assert.deepEqual(cas.list(''), []);
+  assert.equal(changes, 0);
 });
 
-test('an API key and an MCP server on the same host share its upstream CA', () => {
-  const keys = new ApiKeyStore(db, () => undefined, cas);
-  keys.put('', 'MCP_TOKEN', [MCP_HOST], 'secret-value', caOne);
-  agents.putMcpServer('', setId, { name: 'docs', url: MCP_URL, auth: 'none', headers: [] });
-  assert.equal(agents.getSet('', setId).mcpServers[0]?.upstreamCa, `${caOne}\n`);
+test('removing a CA forgets it, and an unknown host is a 404', () => {
+  cas.put('', 'k8s.internal', caOne);
+  cas.remove('', 'K8S.internal');
 
-  agents.deleteMcpServer('', setId, 'docs');
-  assert.equal(cas.shared('', [MCP_HOST]), `${caOne}\n`);
-
-  keys.remove('', 'MCP_TOKEN');
-  assert.equal(cas.shared('', [MCP_HOST]), null);
+  assert.deepEqual(cas.list(''), []);
+  assert.throws(
+    () => cas.remove('', 'k8s.internal'),
+    (err: unknown) => err instanceof HttpError && err.statusCode === 404,
+  );
 });
 
-test('deleting a set removes the upstream CAs that only its MCP servers used', () => {
+test('a host and a port find the CA of a matching host pattern', () => {
+  cas.put('', '*.internal', caOne);
+  cas.put('', 'k8s.example:6443', caTwo);
+
+  assert.equal(cas.forHost('', 'mcp.internal', 443), `${caOne}\n`);
+  assert.equal(cas.forHost('', 'mcp.internal', 8443), null);
+  assert.equal(cas.forHost('', 'a.b.internal', 443), null);
+  assert.equal(cas.forHost('', 'k8s.example', 6443), `${caTwo}\n`);
+  assert.equal(cas.forHost('', 'k8s.example', 443), null);
+});
+
+test('a CA belongs to its user', () => {
+  cas.put('alice', 'k8s.internal', caOne);
+
+  assert.deepEqual(cas.list('bob'), []);
+  assert.equal(cas.forHost('bob', 'k8s.internal', 443), null);
+  assert.equal(cas.listAll().length, 1);
+});
+
+test('a CA stays when the set with an MCP server on its host is deleted', () => {
+  const agents = new AgentStore(db, dir);
   const extra = agents.createSet('', 'Extra').id;
   agents.putMcpServer('', extra, {
     name: 'docs',
-    url: MCP_URL,
+    url: 'https://mcp.internal/mcp',
     auth: 'none',
     headers: [],
-    upstreamCa: caTwo,
   });
-  assert.equal(cas.listAll().length, 1);
+  cas.put('', 'mcp.internal', caOne);
 
   agents.deleteSet('', extra);
-  assert.deepEqual(cas.listAll(), []);
+  assert.equal(cas.list('').length, 1);
 });

@@ -50,20 +50,44 @@ export interface CredentialSummary {
   updatedAt: number;
 }
 
-/** One API key a user added, as the API reports it, without the secret. */
+/** One API key of an agent set, as the API reports it, without the secret. */
 export interface ApiKeySummary {
-  /** The environment variable that holds the key's placeholder in each box. */
+  /** The environment variable that holds the key's placeholder in each box of the set. */
   name: string;
   /** The hosts for which the egress proxy swaps in the key. */
   hosts: string[];
   /** The last four characters of the key, or null for a key too short to show any. */
   account: string | null;
-  /** The upstream CA that all hosts of the key share, or null when the hosts have none or different ones. */
-  upstreamCa: string | null;
-  /** True when the hosts of the key have different upstream CAs. */
-  mixedUpstreamCas: boolean;
   /** The time the key was last stored, in epoch milliseconds. */
   updatedAt: number;
+}
+
+/** Body of a request that saves an API key of an agent set. */
+export interface ApiKeyBody {
+  /** The environment variable that holds the key's placeholder. */
+  name: string;
+  /** The hosts for which the egress proxy swaps in the key. */
+  hosts: string[];
+  /** The key, or undefined to keep the stored key and change only the hosts. */
+  secret?: string;
+}
+
+/** One private certificate authority of a user, which the egress proxy trusts for a host pattern. */
+export interface UpstreamCaSummary {
+  /** The host pattern, as an exact name or a `*.` wildcard, with an optional port. */
+  host: string;
+  /** One or more certificates, as PEM. */
+  cert: string;
+  /** The time the CA was last stored, in epoch milliseconds. */
+  updatedAt: number;
+}
+
+/** Body of a request that saves the upstream CA of a host pattern. */
+export interface UpstreamCaBody {
+  /** The host pattern. */
+  host: string;
+  /** One or more certificates, as PEM. */
+  cert: string;
 }
 
 /** The credential state of one harness. */
@@ -1180,6 +1204,8 @@ export interface AgentSetDetail extends AgentSetSummary {
   repos: AgentRepo[];
   /** The remote MCP servers of the set, by name. */
   mcpServers: AgentMcpServerState[];
+  /** The API keys of the set, by name. */
+  apiKeys: ApiKeySummary[];
 }
 
 /**
@@ -1230,17 +1256,6 @@ export interface AgentMcpServerState extends AgentMcpServer {
   status: AgentMcpTokenStatus | null;
   /** The reason of the last failure of the OAuth token, or null. */
   lastError: string | null;
-  /** The upstream CA of the host of the server, or null when it has none. */
-  upstreamCa: string | null;
-}
-
-/** Body of a request that saves a remote MCP server. */
-export interface AgentMcpServerBody extends AgentMcpServer {
-  /**
-   * The upstream CA of the host of the server, as PEM. An empty string removes the upstream CA of the host, and
-   * undefined keeps it.
-   */
-  upstreamCa?: string;
 }
 
 /** Body of a request that starts the OAuth login of a remote MCP server. */
@@ -1346,6 +1361,10 @@ export interface AgentBundlePreview {
   mcpServers: { name: string; url: string }[];
   /** The names of the MCP servers of the selected set that replace servers of the global set. */
   mcpOverrides: string[];
+  /** All API keys of the box after the overrides, by name. */
+  apiKeys: { name: string; hosts: string[] }[];
+  /** The names of the API keys of the selected set that replace keys of the global set. */
+  apiKeyOverrides: string[];
 }
 
 /** One skill of a merged configuration. */

@@ -159,7 +159,7 @@ export class McpOAuth {
   /**
    * @param secrets The store of the secret rows.
    * @param server The function that gives a stored MCP server of a user, or throws a 404.
-   * @param upstreamCa The function that gives the upstream CA of the host of an MCP server of a user, or null.
+   * @param upstreamCa The function that gives the upstream CA of a user for a host and a port, or null.
    * @param fetch The function that sends the requests to the remote servers.
    * @param now The clock.
    */
@@ -168,8 +168,8 @@ export class McpOAuth {
     private readonly secrets: McpSecretStore,
     /** Gives a stored MCP server of a user. */
     private readonly server: (owner: string, setId: string, name: string) => AgentMcpServer,
-    /** Gives the upstream CA of the host of an MCP server of a user. */
-    private readonly upstreamCa: (owner: string, mcpUrl: string) => string | null,
+    /** Gives the upstream CA of a user for a host and a port. */
+    private readonly upstreamCa: (owner: string, host: string, port: number) => string | null,
     /** Sends the requests to the remote servers. */
     private readonly fetch: OAuthFetch = guardedFetch,
     /** The clock. */
@@ -633,8 +633,11 @@ export class McpOAuth {
    * @returns The fetch function.
    */
   private fetchFor(owner: string, mcpUrl: string): OAuthFetch {
-    const privateHost = new URL(mcpUrl).hostname;
-    const upstreamCa = this.upstreamCa(owner, mcpUrl);
+    const server = new URL(mcpUrl);
+    const privateHost = server.hostname;
+    const port =
+      server.port === '' ? (server.protocol === 'https:' ? 443 : 80) : Number(server.port);
+    const upstreamCa = this.upstreamCa(owner, privateHost.replace(/^\[(.*)\]$/, '$1'), port);
     return (url, init) =>
       this.fetch(url, { ...init, privateHost, ...(upstreamCa ? { upstreamCa } : {}) });
   }
@@ -907,6 +910,15 @@ const guardedAgent = new Agent({ connect: { lookup: guardedLookup(false) } });
 /** The connection pool of guardedFetch for the host of an MCP server, which may have a private address. */
 const privateAgent = new Agent({ connect: { lookup: guardedLookup(true) } });
 
+/** The error codes of Node.js for a certificate that no trusted CA has signed. */
+const UNTRUSTED_CERT_CODES: ReadonlySet<string> = new Set([
+  'DEPTH_ZERO_SELF_SIGNED_CERT',
+  'SELF_SIGNED_CERT_IN_CHAIN',
+  'UNABLE_TO_GET_ISSUER_CERT',
+  'UNABLE_TO_GET_ISSUER_CERT_LOCALLY',
+  'UNABLE_TO_VERIFY_LEAF_SIGNATURE',
+]);
+
 /**
  * Makes a connection pool for the host of an MCP server with an upstream CA.
  *
@@ -958,7 +970,12 @@ export const guardedFetch: OAuthFetch = async (url, init) => {
       // The fetch error says only "fetch failed", and its cause has the reason.
       const cause = (err as { cause?: unknown }).cause;
       const reason = cause instanceof Error ? cause.message : (err as Error).message;
-      throw new Error(`could not reach ${target.host}: ${reason}`);
+      const code = (cause as { code?: unknown } | undefined)?.code;
+      const hint =
+        allowPrivate && typeof code === 'string' && UNTRUSTED_CERT_CODES.has(code)
+          ? `. To trust a private CA, add an upstream CA for ${target.host} on the egress profiles page`
+          : '';
+      throw new Error(`could not reach ${target.host}: ${reason}${hint}`);
     }
 
     const chunks: Uint8Array[] = [];

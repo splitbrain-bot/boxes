@@ -22,11 +22,10 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { Textarea } from '@/components/ui/textarea';
 import type {
   AgentMcpAuth,
   AgentMcpHeader,
-  AgentMcpServerBody,
+  AgentMcpServer,
   AgentMcpServerState,
   McpConnectBody,
 } from '../../../shared/types.ts';
@@ -92,7 +91,14 @@ export function McpSection({
     <Card className="flex flex-col gap-3 p-4">
       <div className="flex items-center justify-between">
         <h2 className="text-sm font-medium">MCP servers</h2>
-        <Button type="button" variant="outline" size="sm" disabled={busy} onClick={onAdd}>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          aria-label="Add MCP server"
+          disabled={busy}
+          onClick={onAdd}
+        >
           <Plus />
           Add
         </Button>
@@ -161,8 +167,7 @@ export function McpSection({
  *
  * The name, the URL and the auth mode are fixed once the server exists. A
  * secret field of a stored server starts empty, and an empty field keeps the
- * stored secret. The upstream CA field starts with the upstream CA of the host,
- * and a save sets the upstream CA of the host to the content of the field.
+ * stored secret.
  *
  * @param server The server to edit, or null for a new server.
  * @param busy True while a save runs, which disables the buttons.
@@ -184,9 +189,9 @@ export function McpDialog({
   busy: boolean;
   error: string | null;
   onCancel: () => void;
-  onSave: (body: AgentMcpServerBody) => void;
+  onSave: (body: AgentMcpServer) => void;
   onConnect: (
-    body: AgentMcpServerBody,
+    body: AgentMcpServer,
     client: Omit<McpConnectBody, 'origin'>,
   ) => Promise<string | null>;
 }) {
@@ -203,8 +208,6 @@ export function McpDialog({
   const [redirectUri, setRedirectUri] = useState<string | null>(null);
   const [clientId, setClientId] = useState('');
   const [clientSecret, setClientSecret] = useState('');
-  const [upstreamCa, setUpstreamCa] = useState(server?.upstreamCa ?? '');
-  const https = schemeOf(url) === 'https:';
 
   /**
    * Checks if the header of a row has a stored secret, so an empty value keeps the secret.
@@ -222,7 +225,7 @@ export function McpDialog({
   };
 
   /** The server that a save sends. */
-  const body: AgentMcpServerBody = {
+  const body: AgentMcpServer = {
     name: name.trim(),
     url: url.trim(),
     auth,
@@ -238,7 +241,6 @@ export function McpDialog({
         : auth === 'headers'
           ? headers.filter((h) => h.name.trim() !== '' || h.value !== '')
           : [],
-    ...(https ? { upstreamCa } : {}),
   };
 
   /**
@@ -407,25 +409,6 @@ export function McpDialog({
                   Add header
                 </Button>
               </div>
-            </div>
-          ) : null}
-
-          {https ? (
-            <div className="flex flex-col gap-2">
-              <Label htmlFor="mcp-upstream-ca">Upstream CA (optional)</Label>
-              <Textarea
-                id="mcp-upstream-ca"
-                className="max-h-40 font-mono text-xs md:text-xs"
-                placeholder="-----BEGIN CERTIFICATE-----"
-                value={upstreamCa}
-                onChange={(e) => setUpstreamCa(e.target.value)}
-              />
-              <p className="text-xs text-muted-foreground">
-                The certificate of a private certificate authority, as PEM. The egress proxy and the
-                OAuth login trust it for the host of the server, in addition to the public
-                authorities. The host shares it with your API keys and MCP servers for the same
-                host.
-              </p>
             </div>
           ) : null}
 

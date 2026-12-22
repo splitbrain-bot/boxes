@@ -394,14 +394,17 @@ export class BoxManager {
    * box. The runtime builds a new box and each recreated container from it.
    *
    * The placeholders are those of the credentials that the owner of the box
-   * has stored now. A credential that arrives later reaches a box when its
-   * container is created again.
+   * has stored now, and of the API keys of the current agent sets of the box.
+   * A credential or a key that arrives later reaches a box when its container
+   * is created again.
    *
    * @param id The id of the box.
    * @returns The id and the environment of the box.
    */
   private boxSpec(id: string): BoxSpec {
     const { owner, proxy_token } = this.mustGet(id);
+    const setIds = this.agents.setsOf(id).map((set) => set.id);
+    const apiKeys = this.agents.apiKeysFor(owner, setIds);
     return {
       boxId: id,
       env: boxEnv({
@@ -410,7 +413,7 @@ export class BoxManager {
         gitlabHost: this.cfg.GITLAB_HOST,
         proxyUrl: runtime().proxyUrl(id, proxy_token),
         hasCa: this.egress.caCertificate() !== '',
-        apiKeys: this.egress.apiKeyEnv(owner),
+        apiKeys: Object.fromEntries(apiKeys.map((key) => [key.name, key.placeholder])),
       }),
     };
   }

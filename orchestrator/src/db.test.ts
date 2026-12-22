@@ -713,7 +713,7 @@ test('each row gets the empty user, and the deployment id stays with the deploym
 
   const upgraded = openDb(dir);
   try {
-    for (const table of ['boxes', 'credentials', 'api_keys', 'agent_sets', 'settings']) {
+    for (const table of ['boxes', 'credentials', 'agent_sets', 'settings']) {
       const owners = upgraded.prepare(`SELECT DISTINCT owner FROM ${table}`).all();
       assert.deepEqual(owners, [{ owner: '' }], table);
     }
@@ -723,6 +723,8 @@ test('each row gets the empty user, and the deployment id stays with the deploym
     // The global set keeps its id and gets the flag.
     const sets = upgraded.prepare('SELECT id, global FROM agent_sets').all();
     assert.deepEqual(sets, [{ id: 'global', global: 1 }]);
+    const apiKeys = upgraded.prepare('SELECT set_id, name FROM agent_api_keys').all();
+    assert.deepEqual(apiKeys, [{ set_id: 'global', name: 'KEY' }]);
 
     // The deployment id is no setting of a user.
     assert.equal(readAppKey<string>(upgraded, 'deployment.id'), 'cafe0123');
@@ -830,6 +832,63 @@ test('the agent set of each box moves into the ordered list of the box', () => {
       [{ box_id: 'b1', set_id: 'go', position: 0 }],
     );
     assert.ok(!columns(upgraded, 'boxes').includes('agent_set_id'));
+  } finally {
+    upgraded.close();
+  }
+});
+
+test('the API keys of each user move into the global set of the user, with their placeholders', () => {
+  const before = MIGRATIONS.findIndex((sql) => sql.includes('CREATE TABLE agent_api_keys'));
+  const db = new Database(join(dir, 'boxes.db'));
+  for (const sql of MIGRATIONS.slice(0, before)) db.exec(sql);
+  db.pragma(`user_version = ${before}`);
+  db.prepare(
+    `INSERT INTO agent_sets (id, owner, global, name, agents_md, created_at, updated_at)
+     VALUES ('as-alice', 'alice', 1, 'Global', '', 1, 1), ('as-work', 'alice', 0, 'Work', '', 1, 1)`,
+  ).run();
+  for (const owner of ['alice', 'bob']) {
+    db.prepare(
+      `INSERT INTO api_keys (owner, name, hosts, secret, placeholder, created_at, updated_at)
+       VALUES (?, 'KEY', '["example.com"]', 'secret', ?, 1000, 2000)`,
+    ).run(owner, `placeholder-${owner}`);
+  }
+  db.close();
+
+  const upgraded = openDb(dir);
+  try {
+    const bobSet = upgraded
+      .prepare("SELECT id, name, created_at FROM agent_sets WHERE owner = 'bob' AND global = 1")
+      .get() as { id: string; name: string; created_at: number };
+    assert.match(bobSet.id, /^as[0-9a-f]{10}$/);
+    assert.equal(bobSet.name, 'Global');
+    assert.equal(bobSet.created_at, 1000);
+    assert.deepEqual(
+      upgraded
+        .prepare(
+          'SELECT set_id, name, hosts, secret, placeholder FROM agent_api_keys ORDER BY set_id',
+        )
+        .all(),
+      [
+        {
+          set_id: 'as-alice',
+          name: 'KEY',
+          hosts: '["example.com"]',
+          secret: 'secret',
+          placeholder: 'placeholder-alice',
+        },
+        {
+          set_id: bobSet.id,
+          name: 'KEY',
+          hosts: '["example.com"]',
+          secret: 'secret',
+          placeholder: 'placeholder-bob',
+        },
+      ].sort((a, b) => a.set_id.localeCompare(b.set_id)),
+    );
+    assert.equal(
+      upgraded.prepare("SELECT name FROM sqlite_master WHERE name = 'api_keys'").get(),
+      undefined,
+    );
   } finally {
     upgraded.close();
   }

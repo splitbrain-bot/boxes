@@ -3,16 +3,17 @@
 An egress profile sets the hosts that the agent in a [box](boxes.md) can reach through the [egress proxy](egress.md).
 Each [user](users.md) has their own profiles. Each box uses exactly one profile, which the user selects when they create
 the box. The user can change the profile of a box at any time, and the proxy applies the change to the next connection
-of the box without a restart.
+of the box without a restart. The page of the egress profiles also lists the [upstream CAs](egress.md#upstream-cas) of
+the user.
 
 ## Modes and hosts
 
 A profile has a mode and a list of hosts. In the open mode, a box can reach all public hosts on the ports 80 and 443. In
 the closed mode, a box can reach only the hosts that the proxy adds to the mode. The proxy always adds these hosts:
 
-- the hosts of the [credentials and the other API keys](credentials.md) of the box owner, and the hosts that the related
-  tools need,
-- the host and the port of each MCP server in the [agent sets](agent-sets.md) of the box,
+- the hosts of the [credentials](credentials.md) of the box owner, and the hosts that the related tools need,
+- the host and the port of each MCP server, and the hosts of each API key, in the [agent sets](agent-sets.md) of the
+  box,
 - the hosts in the profile.
 
 The proxy refuses a private address, such as a Kubernetes service or a host in a Tailscale network, unless a host in
@@ -51,6 +52,7 @@ The column `egress_profile_id` of the `boxes` table holds the selected profile. 
 foreign key sets the column to null when the profile is deleted. The column `proxy_token` holds the token of the box.
 
 The orchestrator pushes the [egress policy](egress.md#control-channel) again after each write of a profile, after the
-creation and the deletion of a box, after a change of the profile of a box, and after a write of the MCP servers of an
-agent set. The MCP hosts of a box come from its current agent sets. The adapters of a box use the servers of its last
-start, so a server that a user removes from a set fails at once, also before the next start of the box.
+creation and the deletion of a box, after a change of the profile of a box, and after a write of the MCP servers or the
+API keys of an agent set. The MCP hosts and the API key hosts of a box come from its current agent sets. The adapters of
+a box use the servers of its last start, so a server that a user removes from a set fails at once, also before the next
+start of the box.

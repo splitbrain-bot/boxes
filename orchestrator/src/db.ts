@@ -816,6 +816,29 @@ export const MIGRATIONS: string[] = [
   CREATE INDEX idx_work_sessions_owner_time ON work_sessions(owner, started_at);
   CREATE INDEX idx_work_sessions_box ON work_sessions(box_id, last_action_at);
   `,
+  // Moves the API keys of each user into the global agent set of the user, and makes the global set where it is
+  // missing. The placeholders stay, so the environment of the existing boxes does not change.
+  `
+  CREATE TABLE agent_api_keys (
+    set_id      TEXT NOT NULL REFERENCES agent_sets(id) ON DELETE CASCADE,
+    name        TEXT NOT NULL,
+    hosts       TEXT NOT NULL,
+    secret      TEXT NOT NULL,
+    placeholder TEXT NOT NULL,
+    created_at  INTEGER NOT NULL,
+    updated_at  INTEGER NOT NULL,
+    PRIMARY KEY (set_id, name)
+  );
+  INSERT INTO agent_sets (id, owner, global, name, agents_md, created_at, updated_at)
+    SELECT 'as' || lower(hex(randomblob(5))), owner, 1, 'Global', '', MIN(created_at), MIN(created_at)
+      FROM api_keys
+     WHERE owner NOT IN (SELECT owner FROM agent_sets WHERE global = 1)
+     GROUP BY owner;
+  INSERT INTO agent_api_keys (set_id, name, hosts, secret, placeholder, created_at, updated_at)
+    SELECT a.id, k.name, k.hosts, k.secret, k.placeholder, k.created_at, k.updated_at
+      FROM api_keys k JOIN agent_sets a ON a.owner = k.owner AND a.global = 1;
+  DROP TABLE api_keys;
+  `,
 ];
 
 /** An open database handle. */

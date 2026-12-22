@@ -5,6 +5,7 @@ import { BackLink } from '@/components/BackLink';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { Loading } from '@/components/Loading';
 import { Notice } from '@/components/Notice';
+import { UpstreamCaSection } from '@/components/UpstreamCas';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -13,7 +14,7 @@ import { useUp } from '@/hooks/use-up';
 import type { EgressProfileSummary } from '../../../shared/types.ts';
 import { api } from '../api.ts';
 
-/** Page that lists every egress profile, the default profile first. */
+/** Page that lists every egress profile, the default profile first, and the upstream CAs. */
 export function EgressProfiles() {
   /** Goes back to the box list. */
   const up = useUp('/');
@@ -84,9 +85,9 @@ export function EgressProfiles() {
       <p className="text-sm text-muted-foreground">
         An egress profile sets the hosts that the agent in a box can reach. In the open mode, the
         agent can reach every public host on the ports 80 and 443. In the closed mode, it can reach
-        only the hosts of the profile. The hosts of your credentials, your API keys and the MCP
-        servers of the box are always allowed. A box without a selected profile uses the default
-        profile.
+        only the hosts of the profile. The hosts of your credentials, and of the MCP servers and the
+        API keys of the agent sets of the box, are always allowed. A box without a selected profile
+        uses the default profile.
       </p>
 
       {creating ? (
@@ -154,6 +155,8 @@ export function EgressProfiles() {
           )}
         </Card>
       ))}
+
+      <UpstreamCaSection />
 
       {confirmDelete ? (
         <ConfirmDialog

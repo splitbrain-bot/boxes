@@ -15,18 +15,19 @@ const MAX_USERNAME = 200;
 
 /**
  * The tables with an owner column. The claim changes the owner of the rows in
- * these tables. The threads, the permission requests, the tunnels, the skills
- * and the repositories belong to a box or to a set, so they follow their parent.
+ * these tables. The threads, the permission requests, the tunnels, the skills,
+ * the repositories, the MCP servers and the API keys belong to a box or to a set,
+ * so they follow their parent.
  */
 const OWNED_TABLES = [
   'boxes',
   'credentials',
-  'api_keys',
   'agent_sets',
   'egress_profiles',
   'settings',
   'push_subscriptions',
   'work_sessions',
+  'upstream_cas',
 ] as const;
 
 /**

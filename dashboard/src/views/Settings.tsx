@@ -9,12 +9,10 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Textarea } from '@/components/ui/textarea';
 import { useUp } from '@/hooks/use-up';
 import { CODEX_LOGIN_OFFERED } from '@/lib/harness';
 import { shortAge } from '@/lib/rough';
 import type {
-  ApiKeySummary,
   CredentialId,
   CredentialMethod,
   CredentialSummary,
@@ -120,7 +118,7 @@ const KINDS: CredentialKind[] = [
 ];
 
 /**
- * Page with the credentials of the deployment, the API keys and the git identity of the boxes.
+ * Page with the credentials of the deployment and the git identity of the boxes.
  *
  * A stored secret never comes back to the page. Only the egress proxy gets
  * the real value, and a box holds a placeholder.
@@ -131,7 +129,6 @@ export function Settings() {
   const { harnesses } = useBoxes();
 
   const [credentials, setCredentials] = useState<CredentialSummary[] | null>(null);
-  const [apiKeys, setApiKeys] = useState<ApiKeySummary[] | null>(null);
   const [settings, setSettings] = useState<SettingsShape | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -144,16 +141,11 @@ export function Settings() {
    */
   const [login, setLogin] = useState<{ id: CredentialId; loginId: string } | null>(null);
 
-  /** Reads the credentials, the API keys and the settings. */
+  /** Reads the credentials and the settings. */
   const load = useCallback(async (): Promise<void> => {
     try {
-      const [stored, keys, current] = await Promise.all([
-        api.listCredentials(),
-        api.listApiKeys(),
-        api.getSettings(),
-      ]);
+      const [stored, current] = await Promise.all([api.listCredentials(), api.getSettings()]);
       setCredentials(stored);
-      setApiKeys(keys);
       setSettings(current);
       setError(null);
     } catch (err) {
@@ -242,17 +234,6 @@ export function Settings() {
           />
         ))
       )}
-
-      {apiKeys ? (
-        <ApiKeys
-          stored={apiKeys}
-          busy={busy}
-          onSave={(name, hosts, secret, upstreamCa) =>
-            act(() => api.putApiKey(name, hosts, secret, upstreamCa))
-          }
-          onRemove={(name) => act(() => api.deleteApiKey(name))}
-        />
-      ) : null}
 
       {settings ? (
         <GitIdentity
@@ -457,184 +438,6 @@ function describe(stored: CredentialSummary | null, stalled: HarnessHealth[]): s
 function account(stored: CredentialSummary): string {
   if (!stored.account) return 'Stored';
   return stored.method === 'oauth' ? `Signed in as ${stored.account}` : `Ends ${stored.account}`;
-}
-
-/**
- * Card with the API keys a user added for other services, and the form that
- * adds one or changes one.
- *
- * @param stored The stored API keys.
- * @param busy True while a change runs, which disables the buttons.
- * @param onSave Stores a key. An empty secret keeps the stored key, and an empty upstream CA removes the upstream CA
- *   of the hosts. Resolves to true when that succeeded.
- * @param onRemove Removes a key. Resolves to true when that succeeded.
- */
-function ApiKeys({
-  stored,
-  busy,
-  onSave,
-  onRemove,
-}: {
-  stored: ApiKeySummary[];
-  busy: boolean;
-  onSave: (name: string, hosts: string[], secret: string, upstreamCa: string) => Promise<boolean>;
-  onRemove: (name: string) => Promise<boolean>;
-}) {
-  const [name, setName] = useState('');
-  const [hosts, setHosts] = useState('');
-  const [secret, setSecret] = useState('');
-  const [upstreamCa, setUpstreamCa] = useState('');
-  const [confirmRemove, setConfirmRemove] = useState<string | null>(null);
-  // A stored key can keep its secret while its hosts change.
-  const existing = stored.find((key) => key.name === name.trim());
-  const ready = name.trim() !== '' && hosts.trim() !== '' && (existing || secret.trim() !== '');
-
-  /** Saves the key in the form, and clears the form on success. */
-  const save = async (e: FormEvent): Promise<void> => {
-    e.preventDefault();
-    if (busy || !ready) return;
-    // Cleared even when the save fails, so the secret does not stay in the field.
-    const typed = secret.trim();
-    setSecret('');
-    const list = hosts.split(/[\s,]+/).filter((h) => h !== '');
-    if (await onSave(name.trim(), list, typed, upstreamCa)) {
-      setName('');
-      setHosts('');
-      setUpstreamCa('');
-    }
-  };
-
-  return (
-    <Card className="flex flex-col gap-3 p-4">
-      <h2 className="text-sm font-medium">Other API keys</h2>
-      <p className="text-xs text-muted-foreground">
-        Add API keys for other services, e.g., OpenRouter. The named environment variable holds a
-        placeholder in each box, and the egress proxy replaces it with the key in requests to the
-        given hosts. A change takes effect in a box at its next start.
-      </p>
-      <p className="text-xs text-muted-foreground">
-        A host without a port matches the ports 80 and 443. For a different port, add it to the
-        host, e.g., <code>mcp.example.com:8443</code>.
-      </p>
-      <p className="text-xs text-muted-foreground">
-        The opencode agent runs on these keys. It offers the models of each provider whose key it
-        finds under the usual variable name, e.g., <code>OPENROUTER_API_KEY</code>.
-      </p>
-
-      {stored.map((key) => (
-        <div key={key.name} className="flex flex-col gap-1 text-xs">
-          <div className="flex items-center gap-2">
-            <KeyRound className="size-4 text-muted-foreground" />
-            <span className="truncate font-mono">{key.name}</span>
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              className="ml-auto"
-              disabled={busy}
-              onClick={() => {
-                setName(key.name);
-                setHosts(key.hosts.join(', '));
-                setUpstreamCa(key.upstreamCa ?? '');
-              }}
-            >
-              Edit
-            </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              className="text-danger"
-              disabled={busy}
-              onClick={() => setConfirmRemove(key.name)}
-            >
-              <Trash2 />
-              Remove
-            </Button>
-          </div>
-          <p className="text-muted-foreground">
-            {[
-              key.hosts.join(', '),
-              key.account ? `ends ${key.account}` : 'stored',
-              ...(key.upstreamCa ? ['upstream CA'] : []),
-            ].join(' · ')}
-          </p>
-        </div>
-      ))}
-
-      <form className="flex flex-col gap-2" onSubmit={(e) => void save(e)}>
-        <Label htmlFor="api-key-name">Environment variable</Label>
-        <Input
-          id="api-key-name"
-          className="font-mono"
-          placeholder="OPENROUTER_API_KEY"
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-        />
-        <Label htmlFor="api-key-hosts">Hosts</Label>
-        <Input
-          id="api-key-hosts"
-          placeholder="openrouter.ai, *.example.com"
-          value={hosts}
-          onChange={(e) => setHosts(e.target.value)}
-        />
-        <Label htmlFor="api-key-secret">Key</Label>
-        <Input
-          id="api-key-secret"
-          type="password"
-          autoComplete="off"
-          className="font-mono"
-          placeholder={existing ? 'Leave empty to keep the stored key' : 'sk-…'}
-          value={secret}
-          onChange={(e) => setSecret(e.target.value)}
-        />
-        <Label htmlFor="api-key-upstream-ca">Upstream CA (optional)</Label>
-        <Textarea
-          id="api-key-upstream-ca"
-          className="max-h-40 font-mono text-xs md:text-xs"
-          placeholder="-----BEGIN CERTIFICATE-----"
-          value={upstreamCa}
-          onChange={(e) => setUpstreamCa(e.target.value)}
-        />
-        <p className="text-xs text-muted-foreground">
-          The certificate of a private certificate authority, as PEM. The egress proxy trusts it for
-          the hosts of the key, in addition to the public authorities. Each host has one upstream
-          CA, which your keys and MCP servers for the host share. A save sets it for all hosts of
-          the key, and an empty field removes it.
-        </p>
-        {existing?.mixedUpstreamCas ? (
-          <Notice className="rounded-md border px-3 py-2">
-            The hosts of this key have different upstream CAs. A save with an empty field removes
-            them.
-          </Notice>
-        ) : null}
-        <div className="flex justify-end">
-          <Button type="submit" disabled={busy || !ready}>
-            {existing ? 'Save key' : 'Add key'}
-          </Button>
-        </div>
-      </form>
-
-      {confirmRemove ? (
-        <ConfirmDialog
-          title={`Remove the ${confirmRemove} key?`}
-          description={
-            'Nothing is intercepted for it afterwards. The variable stays in a running box ' +
-            'until its next start, but requests with it are no longer authenticated.'
-          }
-          confirmLabel="Remove"
-          danger
-          busy={busy}
-          onCancel={() => setConfirmRemove(null)}
-          onConfirm={() => {
-            const removed = confirmRemove;
-            setConfirmRemove(null);
-            void onRemove(removed);
-          }}
-        />
-      ) : null}
-    </Card>
-  );
 }
 
 /**

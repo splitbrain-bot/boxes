@@ -32,7 +32,6 @@ import { TERMINAL_SUBPROTOCOL } from '../../shared/terminal.ts';
 import type {
   AgentMcpServer,
   AgentSetDetail,
-  ApiKeySummary,
   BoxTunnel,
   BoxWork,
   CredentialId,
@@ -44,6 +43,7 @@ import type {
   ReviewFileResponse,
   Settings,
   ThreadOptions,
+  UpstreamCaSummary,
 } from '../../shared/types.ts';
 import { FAKE_SELF_CONTAINER, type FakeDocker, installFakeDocker } from './fake-docker.ts';
 import { attachStubGateway, type GatewayScript, type StubGateway } from './stub-gateway.ts';
@@ -495,11 +495,17 @@ export interface TestOrchestrator {
    */
   credentials(): Promise<CredentialSummary[]>;
   /**
-   * Reads the API keys that a user added.
+   * Reads the upstream CAs of the user.
    *
-   * @returns The API keys, as the settings page sees them.
+   * @returns The upstream CAs, as the egress profiles page sees them.
    */
-  apiKeys(): Promise<ApiKeySummary[]>;
+  upstreamCas(): Promise<UpstreamCaSummary[]>;
+  /**
+   * Gives the CA certificate of the deployment, as a valid PEM for the upstream CA form.
+   *
+   * @returns The certificate as PEM.
+   */
+  caCertificate(): string;
   /**
    * Reads the plain settings of the deployment.
    *
@@ -1319,13 +1325,16 @@ export async function startOrchestrator(
       return res.json() as AgentSetDetail;
     },
     credentials: async () => (await setup('GET', '/api/credentials')).json() as CredentialSummary[],
-    apiKeys: async () => (await setup('GET', '/api/api-keys')).json() as ApiKeySummary[],
+    upstreamCas: async () =>
+      (await setup('GET', '/api/upstream-cas')).json() as UpstreamCaSummary[],
+    caCertificate: () => app.egress.caCertificate(),
     settings: async () => (await setup('GET', '/api/settings')).json() as Settings,
     logins,
     agentSets: async (global, named) => {
       db.prepare('DELETE FROM agent_items').run();
       db.prepare('DELETE FROM agent_repos').run();
       db.prepare('DELETE FROM agent_mcp_servers').run();
+      db.prepare('DELETE FROM agent_api_keys').run();
       db.prepare("DELETE FROM agent_sets WHERE id <> 'global'").run();
       for (const set of named) {
         db.prepare(

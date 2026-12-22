@@ -1,6 +1,6 @@
 /**
- * Agent sets for the agent in a box. A set holds an AGENTS.md, skills and
- * remote MCP servers.
+ * Agent sets for the agent in a box. A set holds an AGENTS.md, skills,
+ * remote MCP servers and API keys.
  *
  * The database stores the sets. A set can also take skills from git
  * repositories, which the orchestrator pulls into checkouts under DATA_DIR.
@@ -17,12 +17,13 @@ import type {
   AgentItem,
   AgentItemBody,
   AgentMcpServer,
-  AgentMcpServerBody,
   AgentMcpServerState,
   AgentRepoBody,
   AgentSetDetail,
   AgentSetSummary,
+  ApiKeyBody,
 } from '../../shared/types.ts';
+import { type ApiKeyRow, ApiKeyStore } from './api-keys.ts';
 import type { BuiltinSkill } from './builtin-skills.ts';
 import type { AgentItemRow, AgentMcpServerRow, AgentRepoRow, AgentSetRow, Db } from './db.ts';
 import { HARNESSES } from './harness.ts';
@@ -32,7 +33,6 @@ import { McpSecretStore, OAUTH_HEADER } from './mcp-secrets.ts';
 import {
   MAX_MCP_SERVERS,
   type McpSnapshotEntry,
-  mcpHostPattern,
   resolveMcpServers,
   validMcpServer,
 } from './mcp-servers.ts';
@@ -46,7 +46,6 @@ import {
   repoName,
   repoTree,
 } from './skill-repos.ts';
-import { parseUpstreamCa, UpstreamCaStore } from './upstream-cas.ts';
 
 /**
  * The pattern of a skill name. A name is safe as one path component. The
@@ -97,13 +96,17 @@ interface Bundle {
   mcpServers: McpSnapshotEntry[];
   /** The names of the MCP servers in the selected sets that replace a server of the global set or of an earlier set. */
   mcpOverrides: string[];
+  /** Every API key, sorted by name. */
+  apiKeys: ApiKeyRow[];
+  /** The names of the API keys in the selected sets that replace a key of the global set or of an earlier set. */
+  apiKeyOverrides: string[];
 }
 
 /** The display name of the global set of a user. */
 const GLOBAL_SET_NAME = 'Global';
 
 /**
- * The store of agent sets, with their skills, repositories and MCP servers.
+ * The store of agent sets, with their skills, repositories, MCP servers and API keys.
  *
  * Each set belongs to one user. Each user has one global set. Each change
  * returns the whole set, so a client needs one request per screen.
@@ -115,7 +118,7 @@ export class AgentStore {
    * @param fetcher The function that fetches a repository into its checkout for the owner of its set.
    * @param builtins The function that returns the built-in skills of the orchestrator for a user.
    * @param secrets The store of the secrets of the MCP servers.
-   * @param upstreamCas The store of the upstream CAs of the hosts of the MCP servers.
+   * @param apiKeys The store of the API keys of the sets.
    */
   constructor(
     /** Where the sets are stored. */
@@ -129,8 +132,8 @@ export class AgentStore {
     private readonly builtins: (owner: string) => BuiltinSkill[] = () => [],
     /** The secrets of the MCP servers. */
     private readonly secrets: McpSecretStore = new McpSecretStore(db, () => undefined),
-    /** The upstream CAs of the hosts of the MCP servers. */
-    private readonly upstreamCas: UpstreamCaStore = new UpstreamCaStore(db, () => undefined),
+    /** The API keys of the sets. */
+    private readonly apiKeys: ApiKeyStore = new ApiKeyStore(db, () => undefined),
   ) {}
 
   /** The pulls running now, by repository id. */
@@ -185,7 +188,7 @@ export class AgentStore {
   }
 
   /**
-   * Gives one set of a user with its AGENTS.md, skills, repositories and MCP servers.
+   * Gives one set of a user with its AGENTS.md, skills, repositories, MCP servers and API keys.
    *
    * @param owner The user.
    * @param id The id of the set.
@@ -207,7 +210,8 @@ export class AgentStore {
         pulledAt: repo.pulled_at,
         error: repo.error,
       })),
-      mcpServers: this.mcpServers(id).map((server) => this.mcpState(owner, server)),
+      mcpServers: this.mcpServers(id).map((server) => this.mcpState(server)),
+      apiKeys: this.apiKeys.list(id).map((key) => this.apiKeys.summarize(key)),
     };
   }
 
@@ -265,21 +269,18 @@ export class AgentStore {
 
   /**
    * Gives a stored MCP server in the form that the editor shows, with the
-   * status of its OAuth token and the upstream CA of its host.
+   * status of its OAuth token.
    *
-   * @param owner The owner of the set of the server.
    * @param server The stored server.
    * @returns The server.
    */
-  private mcpState(owner: string, { setId, ...server }: McpSnapshotEntry): AgentMcpServerState {
+  private mcpState({ setId, ...server }: McpSnapshotEntry): AgentMcpServerState {
     const token =
       server.auth === 'oauth' ? this.secrets.get(setId, server.name, OAUTH_HEADER) : undefined;
-    const host = mcpHostPattern(server.url);
     return {
       ...server,
       status: token?.status ?? null,
       lastError: token?.last_error ?? null,
-      upstreamCa: host === null ? null : this.upstreamCas.shared(owner, [host]),
     };
   }
 
@@ -468,7 +469,6 @@ export class AgentStore {
     }
     const repos = this.repoRows(id);
     this.db.prepare('DELETE FROM agent_sets WHERE id = ?').run(id);
-    this.upstreamCas.prune(owner);
     for (const repo of repos)
       rmSync(repoDir(this.dataDir, repo.id), { recursive: true, force: true });
   }
@@ -541,20 +541,14 @@ export class AgentStore {
    *
    * @param owner The user.
    * @param id The id of the set.
-   * @param body The name, the URL, the auth mode, the headers and the upstream CA of the server.
+   * @param body The name, the URL, the auth mode and the headers of the server.
    * @returns The changed set.
    * @throws {HttpError} A 404 when the user has no such set, or a 400 when a field is not valid,
    *   the URL or the auth mode of the stored server differs, or the set is full.
    */
-  putMcpServer(owner: string, id: string, body: AgentMcpServerBody): AgentSetDetail {
+  putMcpServer(owner: string, id: string, body: AgentMcpServer): AgentSetDetail {
     this.mustGet(owner, id);
-    const { upstreamCa, ...fields } = body;
-    const server = validMcpServer(fields);
-    const ca = upstreamCa === undefined ? undefined : parseUpstreamCa(upstreamCa);
-    const https = new URL(server.url).protocol === 'https:';
-    if (ca && !https) {
-      throw new HttpError(400, 'upstreamCa: a server without https has no TLS to check');
-    }
+    const server = validMcpServer(body);
     const now = Date.now();
 
     const existing = this.db
@@ -591,9 +585,6 @@ export class AgentStore {
       this.secrets.writeForServer(id, server.name, server.auth, server.headers);
       this.db.prepare('UPDATE agent_sets SET updated_at = ? WHERE id = ?').run(now, id);
     })();
-    const host = mcpHostPattern(server.url);
-    // The host of a server without https can belong to an API key, so its upstream CA stays.
-    if (ca !== undefined && https && host !== null) this.upstreamCas.put(owner, [host], ca);
     return this.getSet(owner, id);
   }
 
@@ -613,7 +604,38 @@ export class AgentStore {
       .run(id, typeof name === 'string' ? name.trim().toLowerCase() : '');
     if (info.changes === 0) throw new HttpError(404, 'No such MCP server');
     this.db.prepare('UPDATE agent_sets SET updated_at = ? WHERE id = ?').run(Date.now(), id);
-    this.upstreamCas.prune(owner);
+    return this.getSet(owner, id);
+  }
+
+  /**
+   * Creates an API key, or replaces the key with the same name.
+   *
+   * @param owner The user.
+   * @param id The id of the set.
+   * @param body The name, the hosts and the optional secret of the key.
+   * @returns The changed set.
+   * @throws {HttpError} A 404 when the user has no such set, or a 400 when a field is not valid or the set is full.
+   */
+  putApiKey(owner: string, id: string, body: ApiKeyBody): AgentSetDetail {
+    this.mustGet(owner, id);
+    this.apiKeys.put(id, body.name, body.hosts, body.secret);
+    this.db.prepare('UPDATE agent_sets SET updated_at = ? WHERE id = ?').run(Date.now(), id);
+    return this.getSet(owner, id);
+  }
+
+  /**
+   * Removes one API key.
+   *
+   * @param owner The user.
+   * @param id The id of the set.
+   * @param name The environment variable name of the key.
+   * @returns The changed set.
+   * @throws {HttpError} A 404 when the user has no such set or the key does not exist.
+   */
+  deleteApiKey(owner: string, id: string, name: unknown): AgentSetDetail {
+    this.mustGet(owner, id);
+    this.apiKeys.remove(id, typeof name === 'string' ? name : '');
+    this.db.prepare('UPDATE agent_sets SET updated_at = ? WHERE id = ?').run(Date.now(), id);
     return this.getSet(owner, id);
   }
 
@@ -787,16 +809,16 @@ export class AgentStore {
    * @returns The merged AGENTS.md, the skills with their sources, and the overridden skill names.
    */
   bundle(owner: string, setId: string | null): AgentBundlePreview {
-    const { agentsMd, skills, overrides, mcpServers, mcpOverrides } = this.merge(
-      owner,
-      setId ? [setId] : [],
-    );
+    const { agentsMd, skills, overrides, mcpServers, mcpOverrides, apiKeys, apiKeyOverrides } =
+      this.merge(owner, setId ? [setId] : []);
     return {
       agentsMd,
       skills: skills.map((skill) => ({ name: skill.name, repo: skill.repo })),
       overrides,
       mcpServers: mcpServers.map((server) => ({ name: server.name, url: server.url })),
       mcpOverrides,
+      apiKeys: apiKeys.map((key) => ({ name: key.name, hosts: key.hosts })),
+      apiKeyOverrides,
     };
   }
 
@@ -810,6 +832,17 @@ export class AgentStore {
    */
   mcpSnapshot(owner: string, setIds: readonly string[]): McpSnapshotEntry[] {
     return this.merge(owner, setIds).mcpServers;
+  }
+
+  /**
+   * Gives the merged API keys for a box.
+   *
+   * @param owner The owner of the box.
+   * @param setIds The ids of the sets that the box selected, in the order of the merge.
+   * @returns The keys, sorted by name.
+   */
+  apiKeysFor(owner: string, setIds: readonly string[]): ApiKeyRow[] {
+    return this.merge(owner, setIds).apiKeys;
   }
 
   /**
@@ -842,9 +875,9 @@ export class AgentStore {
    * the list.
    *
    * The merged AGENTS.md is the global AGENTS.md and the AGENTS.md of each
-   * selected set, joined by blank lines. A skill or an MCP server of a selected
-   * set replaces a skill or a server with the same name of the global set or
-   * of an earlier set. A selected set of another user and the global set count
+   * selected set, joined by blank lines. A skill, an MCP server or an API key of
+   * a selected set replaces an item of the same kind and name of the global set
+   * or of an earlier set. A selected set of another user and the global set count
    * as no selection.
    *
    * @param owner The owner of the box.
@@ -871,6 +904,10 @@ export class AgentStore {
       (global ? this.mcpServers(global.id) : []).map((server) => [server.name, server]),
     );
     const mcpOverrides = new Set<string>();
+    const keys = new Map(
+      (global ? this.apiKeys.list(global.id) : []).map((key) => [key.name, key]),
+    );
+    const apiKeyOverrides = new Set<string>();
     for (const extra of extras) {
       for (const skill of this.skillsOf(extra.id).values()) {
         if (byName.has(skill.name)) overrides.add(skill.name);
@@ -879,6 +916,10 @@ export class AgentStore {
       for (const server of this.mcpServers(extra.id)) {
         if (servers.has(server.name)) mcpOverrides.add(server.name);
         servers.set(server.name, server);
+      }
+      for (const key of this.apiKeys.list(extra.id)) {
+        if (keys.has(key.name)) apiKeyOverrides.add(key.name);
+        keys.set(key.name, key);
       }
     }
 
@@ -890,6 +931,8 @@ export class AgentStore {
       overrides: [...overrides],
       mcpServers,
       mcpOverrides: [...mcpOverrides],
+      apiKeys: [...keys.values()].sort((a, b) => a.name.localeCompare(b.name)),
+      apiKeyOverrides: [...apiKeyOverrides],
     };
   }
 

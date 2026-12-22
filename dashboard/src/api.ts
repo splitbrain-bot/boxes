@@ -1,11 +1,11 @@
 import type {
   AgentBundlePreview,
   AgentItemBody,
-  AgentMcpServerBody,
+  AgentMcpServer,
   AgentRepoBody,
   AgentSetDetail,
   AgentSetSummary,
-  ApiKeySummary,
+  ApiKeyBody,
   BoxDetail,
   BoxSummary,
   CreateBoxBody,
@@ -38,6 +38,8 @@ import type {
   StoredAttachment,
   ThreadSummary,
   UpdateEgressProfileBody,
+  UpstreamCaBody,
+  UpstreamCaSummary,
   WorkSession,
 } from '../../shared/types.ts';
 
@@ -424,6 +426,31 @@ export const api = {
     request<void>(`/api/egress-profiles/${profileId}`, { method: 'DELETE' }),
 
   /**
+   * Lists the upstream CAs of the user.
+   *
+   * @returns The host pattern and the PEM of each CA.
+   */
+  listUpstreamCas: () => request<UpstreamCaSummary[]>('/api/upstream-cas'),
+  /**
+   * Stores the upstream CA of a host pattern, and replaces a CA stored for it.
+   *
+   * @param body The host pattern and the CA as PEM.
+   * @returns The stored CA.
+   */
+  putUpstreamCa: (body: UpstreamCaBody) =>
+    request<UpstreamCaSummary>('/api/upstream-cas', {
+      method: 'PUT',
+      body: JSON.stringify(body),
+    }),
+  /**
+   * Removes the upstream CA of a host pattern.
+   *
+   * @param host The host pattern.
+   */
+  deleteUpstreamCa: (host: string) =>
+    request<void>(`/api/upstream-cas?host=${encodeURIComponent(host)}`, { method: 'DELETE' }),
+
+  /**
    * Lists every agent set.
    *
    * @returns The summary of each agent set.
@@ -490,13 +517,13 @@ export const api = {
       method: 'DELETE',
     }),
   /**
-   * Adds one MCP server to a set, or changes the headers or the upstream CA of a server.
+   * Adds one MCP server to a set, or changes the headers of a server.
    *
    * @param setId The id of the agent set.
-   * @param body The name, the URL, the auth mode, the headers and the upstream CA of the server.
+   * @param body The name, the URL, the auth mode and the headers of the server.
    * @returns The whole set after the change.
    */
-  putAgentMcpServer: (setId: string, body: AgentMcpServerBody) =>
+  putAgentMcpServer: (setId: string, body: AgentMcpServer) =>
     request<AgentSetDetail>(`/api/agent-sets/${setId}/mcp-servers`, {
       method: 'PUT',
       body: JSON.stringify(body),
@@ -513,6 +540,29 @@ export const api = {
       `/api/agent-sets/${setId}/mcp-servers?name=${encodeURIComponent(name)}`,
       { method: 'DELETE' },
     ),
+  /**
+   * Adds one API key to a set, or changes a key. Without a secret, the orchestrator keeps the stored key.
+   *
+   * @param setId The id of the agent set.
+   * @param body The name, the hosts and the optional secret of the key.
+   * @returns The whole set after the change.
+   */
+  putAgentApiKey: (setId: string, body: ApiKeyBody) =>
+    request<AgentSetDetail>(`/api/agent-sets/${setId}/api-keys`, {
+      method: 'PUT',
+      body: JSON.stringify(body),
+    }),
+  /**
+   * Removes one API key of a set.
+   *
+   * @param setId The id of the agent set.
+   * @param name The environment variable name of the key.
+   * @returns The whole set after the change.
+   */
+  deleteAgentApiKey: (setId: string, name: string) =>
+    request<AgentSetDetail>(`/api/agent-sets/${setId}/api-keys?name=${encodeURIComponent(name)}`, {
+      method: 'DELETE',
+    }),
   /**
    * Starts the OAuth login of an MCP server.
    *
@@ -612,40 +662,6 @@ export const api = {
    */
   deleteCredential: (id: CredentialId) =>
     request<void>(`/api/credentials/${id}`, { method: 'DELETE' }),
-
-  /**
-   * Lists every API key a user added.
-   *
-   * @returns The name, the hosts and the last four characters of each key.
-   */
-  listApiKeys: () => request<ApiKeySummary[]>('/api/api-keys'),
-  /**
-   * Stores an API key, or only its hosts when no secret is given.
-   *
-   * @param name The environment variable name of the key.
-   * @param hosts The hosts for which the egress proxy swaps in the key.
-   * @param secret The key. Without it, the orchestrator keeps the stored key.
-   * @param upstreamCa The upstream CA for all hosts as PEM, an empty string to remove the upstream CA of the hosts,
-   *   or undefined to keep the upstream CAs of the hosts.
-   * @returns The name, the hosts, the last four characters and the upstream CA of the key, and the flag for hosts
-   *   with different upstream CAs.
-   */
-  putApiKey: (name: string, hosts: string[], secret?: string, upstreamCa?: string) =>
-    request<ApiKeySummary>(`/api/api-keys/${encodeURIComponent(name)}`, {
-      method: 'PUT',
-      body: JSON.stringify({
-        hosts,
-        ...(secret ? { secret } : {}),
-        ...(upstreamCa !== undefined ? { upstreamCa } : {}),
-      }),
-    }),
-  /**
-   * Removes an API key.
-   *
-   * @param name The environment variable name of the key.
-   */
-  deleteApiKey: (name: string) =>
-    request<void>(`/api/api-keys/${encodeURIComponent(name)}`, { method: 'DELETE' }),
 
   /**
    * Starts a login. The orchestrator runs the CLI of the harness in a temporary container.
