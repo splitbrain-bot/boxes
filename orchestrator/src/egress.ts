@@ -12,7 +12,7 @@ import type {
   EgressRefusedToken,
   EgressUpstreamCa,
 } from '../../shared/types.ts';
-import type { ApiKeyRow, ApiKeyStore } from './api-keys.ts';
+import type { ApiKeyEntry, ApiKeyStore } from './api-keys.ts';
 import type { Config } from './config.ts';
 import {
   type CredentialId,
@@ -77,6 +77,8 @@ export interface EgressBoxInput {
   hosts: readonly string[];
   /** The host patterns of the MCP servers of the box. */
   mcpHosts: readonly string[];
+  /** The host patterns of the API keys of the box. */
+  apiKeyHosts: readonly string[];
 }
 
 /**
@@ -98,8 +100,8 @@ export function policyId(owner: string, id: string): string {
  * @param key The API key.
  * @returns The id in the policy.
  */
-function apiKeyPolicyId(key: ApiKeyRow): string {
-  return `api-key:${policyId(key.owner, key.name)}`;
+function apiKeyPolicyId(key: ApiKeyEntry): string {
+  return `api-key:${policyId(key.owner, `${key.set_id}/${key.name}`)}`;
 }
 
 /**
@@ -132,9 +134,9 @@ export interface RefusedMcpToken {
  * header carries its placeholder. A secret of an MCP server names its header
  * and the host of its server.
  *
- * A box can always reach the hosts of the credentials with a deliverable
- * secret and of the API keys of its owner, the other hosts that the tools of
- * these credentials need, and the hosts of its MCP servers. The egress profile
+ * A box can always reach the hosts of the credentials of its owner with a
+ * deliverable secret, the other hosts that the tools of these credentials
+ * need, and the hosts of its MCP servers and API keys. The egress profile
  * of the box adds its mode and its own hosts. Each box gets the upstream CAs
  * of its owner.
  *
@@ -151,7 +153,7 @@ export function composePolicy(
   cfg: Config,
   material: EgressMaterial,
   stored: readonly CredentialRow[],
-  apiKeys: readonly ApiKeyRow[],
+  apiKeys: readonly ApiKeyEntry[],
   boxes: readonly EgressBoxInput[],
   mcpSecrets: readonly McpSecretEntry[] = [],
   upstreamCas: readonly UpstreamCaRow[] = [],
@@ -178,7 +180,6 @@ export function composePolicy(
     }
   }
   for (const key of apiKeys) {
-    addOwnerHosts(key.owner, key.hosts);
     credentials.push({
       id: apiKeyPolicyId(key),
       hosts: [...key.hosts],
@@ -213,7 +214,14 @@ export function composePolicy(
       box: box.id,
       token: box.token,
       open: box.open,
-      hosts: [...new Set([...box.hosts, ...(ownerHosts.get(box.owner) ?? []), ...box.mcpHosts])],
+      hosts: [
+        ...new Set([
+          ...box.hosts,
+          ...(ownerHosts.get(box.owner) ?? []),
+          ...box.mcpHosts,
+          ...box.apiKeyHosts,
+        ]),
+      ],
       ...(ownerCas.has(box.owner) ? { upstreamCas: ownerCas.get(box.owner) } : {}),
     }),
   );
@@ -384,16 +392,6 @@ export class EgressManager {
   }
 
   /**
-   * Returns the placeholder of each stored API key of a user.
-   *
-   * @param owner The user.
-   * @returns The placeholders, by the name of the variable in a box.
-   */
-  apiKeyEnv(owner: string): Record<string, string> {
-    return Object.fromEntries(this.apiKeys.list(owner).map((key) => [key.name, key.placeholder]));
-  }
-
-  /**
    * Returns how a stored credential of a user was obtained.
    *
    * @param owner The user.
@@ -424,7 +422,10 @@ export class EgressManager {
     if (!this.health) return null;
     const own = new Set([
       ...this.credentials.list(owner).map((row) => policyId(owner, row.id)),
-      ...this.apiKeys.list(owner).map(apiKeyPolicyId),
+      ...this.apiKeys
+        .listAll()
+        .filter((key) => key.owner === owner)
+        .map(apiKeyPolicyId),
       ...this.mcpSecrets()
         .filter((row) => row.owner === owner)
         .map(mcpPolicyId),

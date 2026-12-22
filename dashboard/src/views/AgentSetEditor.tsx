@@ -1,6 +1,7 @@
 import { FileText, Pencil, Plus, RefreshCw, Trash2 } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { useParams } from 'react-router';
+import { ApiKeyDialog, ApiKeySection } from '@/components/ApiKeys';
 import { BackLink } from '@/components/BackLink';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { Loading } from '@/components/Loading';
@@ -27,6 +28,7 @@ import type {
   AgentMcpServerState,
   AgentRepo,
   AgentSetDetail,
+  ApiKeySummary,
 } from '../../../shared/types.ts';
 import { api } from '../api.ts';
 
@@ -55,6 +57,8 @@ export function AgentSetEditor() {
   const [confirmRepo, setConfirmRepo] = useState<AgentRepo | null>(null);
   const [editingMcp, setEditingMcp] = useState<{ server: AgentMcpServerState | null } | null>(null);
   const [confirmMcp, setConfirmMcp] = useState<AgentMcpServer | null>(null);
+  const [editingKey, setEditingKey] = useState<{ key: ApiKeySummary | null } | null>(null);
+  const [confirmKey, setConfirmKey] = useState<ApiKeySummary | null>(null);
 
   /**
    * Loads the set and, for a non-global set, the merged result.
@@ -115,6 +119,7 @@ export function AgentSetEditor() {
 
   const overridden = new Set(preview?.overrides ?? []);
   const mcpOverridden = new Set(preview?.mcpOverrides ?? []);
+  const keyOverridden = new Set(preview?.apiKeyOverrides ?? []);
 
   return (
     <div className="flex flex-col gap-4">
@@ -207,6 +212,15 @@ export function AgentSetEditor() {
         onDelete={setConfirmMcp}
       />
 
+      <ApiKeySection
+        keys={set.apiKeys}
+        overridden={keyOverridden}
+        busy={busy}
+        onAdd={() => setEditingKey({ key: null })}
+        onEdit={(key) => setEditingKey({ key })}
+        onDelete={setConfirmKey}
+      />
+
       {preview ? <Merged preview={preview} /> : null}
 
       {editing ? (
@@ -260,6 +274,38 @@ export function AgentSetEditor() {
             void act(async () => {
               await api.deleteAgentMcpServer(setId, confirmMcp.name);
               setConfirmMcp(null);
+            })
+          }
+        />
+      ) : null}
+
+      {editingKey ? (
+        <ApiKeyDialog
+          apiKey={editingKey.key}
+          busy={busy}
+          error={error}
+          onCancel={() => {
+            setEditingKey(null);
+            setError(null);
+          }}
+          onSave={async (body) => {
+            if (await act(() => api.putAgentApiKey(setId, body))) setEditingKey(null);
+          }}
+        />
+      ) : null}
+
+      {confirmKey ? (
+        <ConfirmDialog
+          title={`Delete API key ${confirmKey.name}?`}
+          description="The egress proxy no longer puts it into requests. The variable stays in a running box until its next start."
+          confirmLabel="Delete"
+          danger
+          busy={busy}
+          onCancel={() => setConfirmKey(null)}
+          onConfirm={() =>
+            void act(async () => {
+              await api.deleteAgentApiKey(setId, confirmKey.name);
+              setConfirmKey(null);
             })
           }
         />
@@ -532,6 +578,10 @@ function Merged({ preview }: { preview: AgentBundlePreview }) {
           {preview.mcpServers.length === 0
             ? 'none'
             : preview.mcpServers.map((s) => s.name).join(', ')}
+        </dd>
+        <dt className="text-xs text-muted-foreground">API keys</dt>
+        <dd className="font-mono text-xs break-words">
+          {preview.apiKeys.length === 0 ? 'none' : preview.apiKeys.map((k) => k.name).join(', ')}
         </dd>
       </dl>
     </Card>

@@ -225,19 +225,20 @@ let orchestrator: Orchestrator;
 let fake: Fake;
 
 /**
- * Builds the environment that a box of the empty user gets now.
+ * Builds the environment that a box of the empty user with only the global set gets now.
  *
  * @param proxyUrl The URL of the egress proxy.
  * @returns The NAME=value entries.
  */
 function currentEnv(proxyUrl: string): string[] {
+  const keys = orchestrator.agents.apiKeysFor('', []);
   const env = boxEnv({
     placeholderFor: (credential) => orchestrator.egress.placeholderFor('', credential),
     methodFor: (credential) => orchestrator.egress.methodFor('', credential),
     gitlabHost: orchestrator.cfg.GITLAB_HOST,
     proxyUrl,
     hasCa: orchestrator.egress.caCertificate() !== '',
-    apiKeys: orchestrator.egress.apiKeyEnv(''),
+    apiKeys: Object.fromEntries(keys.map((key) => [key.name, key.placeholder])),
   });
   return Object.entries(env).map(([name, value]) => `${name}=${value}`);
 }
@@ -380,7 +381,7 @@ describe('starting a box whose image has moved', () => {
   it('recreates a stopped container that lacks an API key stored since', async () => {
     insertBox('a3', 'sha256:one');
     const key = new ApiKeyStore(db, () => {}).put(
-      '',
+      orchestrator.agents.globalId(''),
       'OPENROUTER_API_KEY',
       ['openrouter.ai'],
       OPENROUTER_KEY,
@@ -396,9 +397,10 @@ describe('starting a box whose image has moved', () => {
 
   it('recreates a stopped container that holds an API key removed since', async () => {
     const keys = new ApiKeyStore(db, () => {});
-    keys.put('', 'OPENROUTER_API_KEY', ['openrouter.ai'], OPENROUTER_KEY);
+    const setId = orchestrator.agents.globalId('');
+    keys.put(setId, 'OPENROUTER_API_KEY', ['openrouter.ai'], OPENROUTER_KEY);
     insertBox('a3', 'sha256:one');
-    keys.remove('', 'OPENROUTER_API_KEY');
+    keys.remove(setId, 'OPENROUTER_API_KEY');
 
     await orchestrator.manager.start('a3');
 

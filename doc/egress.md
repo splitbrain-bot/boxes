@@ -34,8 +34,8 @@ The orchestrator sets `HTTP_PROXY` and `HTTPS_PROXY` in the environment of each 
 variables connect through the proxy. The [egress profile](egress-profiles.md) of the box decides which hosts and ports
 the proxy allows. All other connections fail, because the box network has no other route. An agent thus cannot use SSH,
 and cannot connect to a database on a remote host. The proxy refuses a private address, unless a host pattern of the
-box names the host. These patterns come from the egress profile, the credentials, the API keys and the MCP servers. The
-proxy always refuses loopback, link-local, multicast and reserved addresses.
+box names the host. These patterns come from the egress profile, the credentials, and the MCP servers and the API keys
+of the agent sets. The proxy always refuses loopback, link-local, multicast and reserved addresses.
 The proxy closes a connection that carries no traffic for 120 seconds.
 
 ## Credentials
@@ -50,8 +50,8 @@ hosts that accept this credential. It decrypts each request, examines the creden
 - If the header has the placeholder, the proxy rewrites it with the real credential.
 - If the header has a different value, or the request has no credential header, the proxy sends it unchanged.
 
-For the [other API keys](credentials.md#other-api-keys), the proxy applies these rules to every header of the request,
-not only to the credential header.
+For the [API keys](agent-sets.md#api-keys) of the agent sets, the proxy applies these rules to every header of the
+request, not only to the credential header.
 
 The proxy intercepts the hosts of the credentials and the hosts with an [upstream CA](#upstream-cas). The traffic to all
 other hosts passes through the proxy unread.
@@ -65,16 +65,27 @@ Each credential is valid for a fixed set of hosts:
 | GitHub                                              | `github.com`, `api.github.com`, `*.githubusercontent.com` |
 | GitLab                                              | `gitlab.com`, or the host in `GITLAB_HOST`                |
 | Dev Tunnels                                         | `*.rel.tunnels.api.visualstudio.com`                      |
-| Other API keys                                      | the hosts set for each key                                |
+| [API keys](agent-sets.md#api-keys)                  | the hosts set for each key                                |
 | Secrets of [MCP servers](agent-sets.md#mcp-servers) | the host and the port of the MCP server                   |
 
 ## Upstream CAs
 
 The proxy checks the certificate of an intercepted host against the public certificate authorities. A user can add an
-upstream CA for a host of an [API key](credentials.md#other-api-keys) or of an [MCP server](agent-sets.md#mcp-servers).
-The proxy then also trusts the upstream CA for the host, in requests from the boxes of the user. The boxes of other
+upstream CA for a host with a certificate from a private certificate authority, e.g., a Kubernetes API server. The
+user manages the upstream CAs on the egress profiles page. Each upstream CA has a host pattern and one or more
+certificates as PEM. The host pattern uses the grammar of an [egress profile](egress-profiles.md#modes-and-hosts), so a
+pattern without a port matches the ports 80 and 443. The host pattern is fixed. To change it, delete the upstream CA and
+add it again.
+
+The proxy trusts the upstream CA for the matching hosts, in requests from all boxes of the user. The boxes of other
 users keep the public check. The proxy intercepts a host with an upstream CA also when the host has no credential. The
-tool in the box then checks the certificate of the proxy, and the proxy checks the certificate of the host.
+tool in the box then checks the certificate of the proxy, and the proxy checks the certificate of the host. The
+[OAuth login](agent-sets.md#mcp-servers) of an MCP server also trusts the upstream CA of the host of the MCP server.
+When this login fails because no trusted authority signed the certificate of the host, the error tells the user to add
+an upstream CA.
+
+An upstream CA stays until the user deletes it. The `upstream_cas` table (`orchestrator/src/upstream-cas.ts`) holds one
+row for each user and host pattern.
 
 ## The deployment certificate authority
 
@@ -207,7 +218,7 @@ The orchestrator reads the list on the control channel with `GET /denials?box=<i
 grammar of the host patterns, so the orchestrator checks a host with the rule of the proxy.
 The intercepted hosts and their credential headers are fixed in `orchestrator/src/config.ts`: they are facts about the
 services, and no setting changes them. The exceptions are the GitLab host, which `GITLAB_HOST` names, and the hosts of
-the other API keys, which a user sets on the settings page.
+the API keys, which a user sets in an agent set.
 
 The OpenAI entry is the special case. Codex authenticates with an API key to `api.openai.com` or with a subscription
 login to `chatgpt.com`, and the two endpoints reject each other's credential. The proxy intercepts only
@@ -257,12 +268,13 @@ database. A placeholder is generated when a credential is stored, and is kept wi
 policy, so the reconciler pushes it again every minute.
 
 `composePolicy` builds one policy for each box that is not deleted, with its id, its token, the mode of its profile, its
-hosts and the upstream CAs of its owner. The hosts are those of the profile, the credentials and the API keys of the
-owner, and the MCP servers of the box. The policy holds the credentials, the API keys and the secrets of the MCP servers
-of every [user](users.md), so one host can have more than one credential. The proxy selects the credential whose
+hosts and the upstream CAs of its owner. The hosts are those of the profile, the credentials of the owner, and the MCP
+servers and the API keys of the current agent sets of the box. The policy holds the credentials, the API keys and the
+secrets of the MCP servers of every [user](users.md), so one host can have more than one credential. The proxy selects the credential whose
 placeholder is in the request. In the policy, the id of a credential has its owner as a prefix, for example
 `alice/claude`, because the ids must be unique. A credential of the empty user has no prefix. The credential of a secret
-of an MCP server names only the header of the secret, and its id is `<owner>/mcp/<set>/<server>/<header>`.
+of an MCP server names only the header of the secret, and its id is `<owner>/mcp/<set>/<server>/<header>`. The id of
+an API key is `api-key:<owner>/<set>/<name>`.
 
 ### Trust store of a box
 

@@ -2,7 +2,8 @@
 
 Credentials authenticate the services the processes in a box talk to. They are entered on the settings page of the
 dashboard and stored in the [orchestrator database](storage.md). In multi-user mode, each user has their own
-credentials, and a box uses the credentials of its owner. See [Users](users.md).
+credentials, and a box uses the credentials of its owner. See [Users](users.md). API keys for other services are part
+of the [agent sets](agent-sets.md#api-keys).
 
 ## The path of a credential into a box
 
@@ -74,40 +75,6 @@ listens in a box. The placeholder is set as `DEVTUNNELS_TOKEN`.
 and enter the one-time code. The orchestrator stores the login under the GitHub account it belongs to and refreshes it
 periodically.
 
-### Other API keys
-
-You can add API keys for other services, for example OpenRouter. Each key has three fields and an optional upstream
-CA:
-
-- **Environment variable**: the name of the variable that holds the placeholder in each box, for example
-  `OPENROUTER_API_KEY`. The orchestrator refuses a name that Boxes or the box image sets itself, e.g., `GH_TOKEN` or
-  `PATH`.
-- **Hosts**: the hosts the proxy sends the key to. A host is an exact name, e.g., `openrouter.ai`, or a name that starts
-  with `*.`. The name `*.example.com` includes `api.example.com`, but it does not include `example.com` or
-  `a.b.example.com`, and a host can end in a port, as in an [egress profile](egress-profiles.md#modes-and-hosts).
-- **Key**: the secret. To change only the hosts, leave it empty.
-- **Upstream CA**: the certificate of a private certificate authority, as PEM, for a host with a certificate from
-  that authority, e.g., a Kubernetes API server. The [egress proxy](egress.md#upstream-cas) trusts it for the hosts of
-  the key.
-
-A host has one upstream CA. The API keys and [MCP servers](agent-sets.md#mcp-servers) of a user share the upstream CA
-of each host they name. A save sets the upstream CA of all hosts of the key to the content of the field, and an empty
-field removes it. A key shows the upstream CA only when all its hosts have the same one. The orchestrator removes the
-upstream CA of a host together with the last API key or MCP server of the user that names the host.
-
-The placeholder has the same prefix and the same length as the key, so a client that checks the format of its key
-accepts the placeholder. The prefix is the start of the key up to and including the last `-` or `_`, but each part
-between two separators can have only up to eight lowercase letters or digits. For example, the prefix of
-`sk-or-v1-0a1b2c…` is `sk-or-v1-`, and the prefix of `sk-proj-AbC_dEf…` is `sk-proj-`, because `AbC` has uppercase
-letters. The orchestrator fills the rest of the placeholder with random characters, so the placeholder has no part of
-the secret. A new key with a different prefix or length gets a new placeholder, which takes effect in a box at its next
-start.
-
-The proxy replaces the placeholder in any header of a request to one of the hosts.
-
-The opencode harness has no credential of its own and runs on these keys. It can always run, because some of its models
-need no key.
-
 ## Statuses and refresh
 
 The orchestrator keeps account logins valid: it checks them once a minute and refreshes a login against its service
@@ -138,13 +105,6 @@ because it must hand them to the proxy on every boot and there is nobody to ask 
 a secret: a summary carries the account, the status and the times only. The account defaults to the secret's last four
 characters, or to nothing when the secret is that short — the API never shows a whole secret. The structured logger
 (`orchestrator/src/log.ts`) redacts fields whose name or value looks credential-shaped before they reach stderr.
-
-The `api_keys` table holds one row for each of the other API keys, with the variable name, the hosts, the key and the
-placeholder. The API returns only the name, the hosts, the upstream CA and the last four characters of the key.
-
-The `upstream_cas` table (`orchestrator/src/upstream-cas.ts`) holds one row for each user and host pattern, with the
-certificates as PEM. The host pattern is the host of the API key as entered, or the host and the port of the MCP
-server. The patterns `mcp.internal` and `mcp.internal:443` are two rows.
 
 ### Refresh and delivery
 

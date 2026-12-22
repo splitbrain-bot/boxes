@@ -1,9 +1,9 @@
 /**
- * API keys that a user adds for services without a credential in Boxes.
+ * API keys of the agent sets, for services without a credential in Boxes.
  *
- * In each box of the user, the environment variable with the name of a key holds a
- * placeholder. The egress proxy replaces the placeholder with the key in each
- * header of a request to a host of the key.
+ * In each box that gets a key from its agent sets, the environment variable with the name of the key holds a
+ * placeholder. The egress proxy replaces the placeholder with the key in each header of a request to a host of the
+ * key.
  */
 
 import { randomInt } from 'node:crypto';
@@ -12,13 +12,12 @@ import { reservedEnvNames } from './boxenv.ts';
 import { accountOf } from './credentials.ts';
 import type { Db } from './db.ts';
 import { HttpError } from './http-error.ts';
-import { parseUpstreamCa, UpstreamCaStore } from './upstream-cas.ts';
 
-/** One row of the api_keys table, with its hosts parsed. */
+/** One row of the agent_api_keys table, with its hosts parsed. */
 export interface ApiKeyRow {
-  /** The username of the owner, or the empty user. */
-  owner: string;
-  /** The environment variable that holds the placeholder in each box of the owner. */
+  /** The agent set of the key. */
+  set_id: string;
+  /** The environment variable that holds the placeholder in each box that gets the key. */
   name: string;
   /** The hosts where the egress proxy puts in the key, as allowlist patterns. */
   hosts: string[];
@@ -36,6 +35,15 @@ export interface ApiKeyRow {
   /** Epoch milliseconds of the last write. */
   updated_at: number;
 }
+
+/** A key with the owner of its set, for the egress policy. */
+export interface ApiKeyEntry extends ApiKeyRow {
+  /** The username of the owner of the set, or the empty user. */
+  owner: string;
+}
+
+/** The maximum number of API keys in one set. */
+const MAX_API_KEYS = 20;
 
 /** The pattern of a shell-safe environment variable name. */
 const NAME_PATTERN = /^[A-Za-z_][A-Za-z0-9_]*$/;
@@ -62,86 +70,83 @@ const MIN_RANDOM = 16;
 const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
 
 /** The raw row as SQLite returns it, with the hosts still JSON. */
-type StoredRow = Omit<ApiKeyRow, 'hosts'> & { hosts: string };
+type StoredRow<T extends ApiKeyRow = ApiKeyRow> = Omit<T, 'hosts'> & { hosts: string };
 
-/** The store of the api_keys table. */
+/** The store of the agent_api_keys table. */
 export class ApiKeyStore {
   /**
-   * @param db The database that holds the api_keys table.
+   * @param db The database that holds the agent_api_keys table.
    * @param onChange The function that the store calls after each write.
-   * @param upstreamCas The store of the upstream CAs of the hosts of the keys.
    */
   constructor(
-    /** The database that holds the api_keys table. */
+    /** The database that holds the agent_api_keys table. */
     private readonly db: Db,
     /** The function that the store calls after each write. */
     private readonly onChange: () => void,
-    /** The upstream CAs of the hosts of the keys. */
-    private readonly upstreamCas: UpstreamCaStore = new UpstreamCaStore(db, () => undefined),
   ) {}
 
   /**
-   * Gives one key of a user.
+   * Gives one key of a set.
    *
-   * @param owner The user.
+   * @param setId The set.
    * @param name The environment variable name of the key.
    * @returns The key, or undefined when no key has this name.
    */
-  get(owner: string, name: string): ApiKeyRow | undefined {
+  get(setId: string, name: string): ApiKeyRow | undefined {
     const row = this.db
-      .prepare('SELECT * FROM api_keys WHERE owner = ? AND name = ?')
-      .get(owner, name) as StoredRow | undefined;
+      .prepare('SELECT * FROM agent_api_keys WHERE set_id = ? AND name = ?')
+      .get(setId, name) as StoredRow | undefined;
     return row ? parse(row) : undefined;
   }
 
   /**
-   * Lists the keys of a user.
+   * Lists the keys of a set.
    *
-   * @param owner The user.
+   * @param setId The set.
    * @returns The keys, sorted by name.
    */
-  list(owner: string): ApiKeyRow[] {
+  list(setId: string): ApiKeyRow[] {
     const rows = this.db
-      .prepare('SELECT * FROM api_keys WHERE owner = ? ORDER BY name')
-      .all(owner) as StoredRow[];
+      .prepare('SELECT * FROM agent_api_keys WHERE set_id = ? ORDER BY name')
+      .all(setId) as StoredRow[];
     return rows.map(parse);
   }
 
   /**
-   * Lists the keys of every user, for the egress policy.
+   * Lists the keys of every set, for the egress policy.
    *
-   * @returns The keys, sorted by owner and name.
+   * @returns The keys with the owners of their sets, sorted by owner, set and name.
    */
-  listAll(): ApiKeyRow[] {
+  listAll(): ApiKeyEntry[] {
     const rows = this.db
-      .prepare('SELECT * FROM api_keys ORDER BY owner, name')
-      .all() as StoredRow[];
+      .prepare(
+        `SELECT k.*, a.owner AS owner FROM agent_api_keys k JOIN agent_sets a ON a.id = k.set_id
+          ORDER BY a.owner, k.set_id, k.name`,
+      )
+      .all() as StoredRow<ApiKeyEntry>[];
     return rows.map(parse);
   }
 
   /**
-   * Stores a key under a variable name, replacing the one stored there.
+   * Stores a key of a set under a variable name, replacing the one stored there.
    *
    * Without a secret, the stored key stays and only its hosts change. A new
    * key gets a new placeholder when its prefix or its length differs from
    * the old one, so the placeholder keeps the shape of the key.
    *
-   * @param owner The user.
+   * @param setId The set.
    * @param name The environment variable name of the key.
    * @param hosts The hosts of the key, as exact hostnames or `*.` wildcards, each with an
    *   optional port.
    * @param secret The key, or undefined to keep the stored key.
-   * @param upstreamCa The upstream CA for all hosts of the key as PEM, an empty string to remove the upstream CA of
-   *   the hosts, or undefined to keep the upstream CAs of the hosts.
    * @returns The stored row.
-   * @throws {HttpError} A 400 when the name, a host, the secret or the upstream CA is not valid.
+   * @throws {HttpError} A 400 when the name, a host or the secret is not valid, or when the set is full.
    */
   put(
-    owner: string,
+    setId: string,
     name: string,
     hosts: readonly string[],
     secret: string | undefined,
-    upstreamCa?: string,
   ): ApiKeyRow {
     if (!NAME_PATTERN.test(name)) {
       throw new HttpError(400, `${name} is not a valid environment variable name`);
@@ -157,16 +162,17 @@ export class ApiKeyStore {
       }
     }
 
-    const ca = upstreamCa === undefined ? undefined : parseUpstreamCa(upstreamCa);
-
-    const existing = this.get(owner, name);
+    const existing = this.get(setId, name);
     const key = secret ?? existing?.secret;
     if (!key) throw new HttpError(400, 'secret: must not be empty');
+    if (!existing && this.list(setId).length >= MAX_API_KEYS) {
+      throw new HttpError(400, `A set holds at most ${MAX_API_KEYS} API keys`);
+    }
     const keepPlaceholder = existing !== undefined && sameShape(existing.secret, key);
 
     const now = Date.now();
     const row: ApiKeyRow = {
-      owner,
+      set_id: setId,
       name,
       hosts: patterns,
       secret: key,
@@ -176,49 +182,43 @@ export class ApiKeyStore {
     };
     this.db
       .prepare(
-        `INSERT INTO api_keys (owner, name, hosts, secret, placeholder, created_at, updated_at)
-         VALUES (@owner, @name, @hosts, @secret, @placeholder, @created_at, @updated_at)
-         ON CONFLICT(owner, name) DO UPDATE SET
+        `INSERT INTO agent_api_keys (set_id, name, hosts, secret, placeholder, created_at, updated_at)
+         VALUES (@set_id, @name, @hosts, @secret, @placeholder, @created_at, @updated_at)
+         ON CONFLICT(set_id, name) DO UPDATE SET
            hosts = excluded.hosts, secret = excluded.secret,
            placeholder = excluded.placeholder, updated_at = excluded.updated_at`,
       )
       .run({ ...row, hosts: JSON.stringify(row.hosts) });
     this.onChange();
-    if (ca !== undefined) this.upstreamCas.put(owner, row.hosts, ca);
-    this.upstreamCas.prune(owner);
     return row;
   }
 
   /**
-   * Removes a key of a user.
+   * Removes a key of a set.
    *
-   * @param owner The user.
+   * @param setId The set.
    * @param name The environment variable name of the key.
-   * @throws {HttpError} A 404 when the user has no key with this name.
+   * @throws {HttpError} A 404 when the set has no key with this name.
    */
-  remove(owner: string, name: string): void {
+  remove(setId: string, name: string): void {
     const info = this.db
-      .prepare('DELETE FROM api_keys WHERE owner = ? AND name = ?')
-      .run(owner, name);
+      .prepare('DELETE FROM agent_api_keys WHERE set_id = ? AND name = ?')
+      .run(setId, name);
     if (info.changes === 0) throw new HttpError(404, `No API key named ${name}`);
     this.onChange();
-    this.upstreamCas.prune(owner);
   }
 
   /**
    * Makes the form of a key that the API reports. It holds only the last characters of the secret.
    *
    * @param row The stored key.
-   * @returns The summary, with the upstream CA that all hosts of the key share and the flag for hosts with different
-   *   upstream CAs.
+   * @returns The summary.
    */
   summarize(row: ApiKeyRow): ApiKeySummary {
     return {
       name: row.name,
       hosts: row.hosts,
       account: accountOf(row.secret),
-      upstreamCa: this.upstreamCas.shared(row.owner, row.hosts),
-      mixedUpstreamCas: this.upstreamCas.mixed(row.owner, row.hosts),
       updatedAt: row.updated_at,
     };
   }
@@ -230,8 +230,8 @@ export class ApiKeyStore {
  * @param row The raw row.
  * @returns The row with its hosts as an array.
  */
-function parse(row: StoredRow): ApiKeyRow {
-  return { ...row, hosts: JSON.parse(row.hosts) as string[] };
+function parse<T extends ApiKeyRow>(row: StoredRow<T>): T {
+  return { ...row, hosts: JSON.parse(row.hosts) as string[] } as T;
 }
 
 /**

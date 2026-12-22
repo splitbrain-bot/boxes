@@ -39,9 +39,9 @@ The orchestrator does answer `/healthz`, `/readyz` and `/api/boot` without a use
 ## Data of a user
 
 Each user has their own [boxes](boxes.md), and with each box its threads, permission requests and tunnels. Each user
-also has their own [credentials](credentials.md), API keys, [agent sets](agent-sets.md), settings,
-[push subscriptions](notifications.md) and [work log](statistics.md). A box always uses the credentials, the agent sets
-and the settings of its owner.
+also has their own [credentials](credentials.md), [agent sets](agent-sets.md), [upstream CAs](egress.md#upstream-cas),
+settings, [push subscriptions](notifications.md) and [work log](statistics.md). A box always uses the credentials, the
+agent sets, the upstream CAs and the settings of its owner.
 
 A user sees only their own boxes. For a box of a different user, the API answers 404, as for a box that does not exist.
 As a result, a user cannot find the box ids of other users. The orchestrator also refuses the WebSocket upgrades for a

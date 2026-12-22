@@ -103,7 +103,7 @@ async function envFor(
     gitlabHost: cfg.GITLAB_HOST,
     proxyUrl: new DockerRuntime(cfg).proxyUrl(BOX_ID, PROXY_TOKEN),
     hasCa: egress.caCertificate() !== '',
-    apiKeys: egress.apiKeyEnv(''),
+    apiKeys: {},
   });
 }
 

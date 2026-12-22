@@ -1,20 +1,21 @@
 /**
- * The private certificate authorities that a user adds for the hosts of API keys and MCP servers.
+ * The private certificate authorities that a user adds for host patterns.
  *
- * The egress proxy trusts the CA of a host, in addition to the public CAs, in requests from the boxes of the user. A
- * CA belongs to a host pattern, so all API keys and MCP servers of the user that name the pattern share it.
+ * The egress proxy trusts the CA of a host, in addition to the public CAs, in requests from the boxes of the user. The
+ * OAuth login of an MCP server of the user also trusts it.
  */
 
 import { X509Certificate } from 'node:crypto';
+import { hostMatches, hostPatternProblem } from '../../shared/hosts.ts';
+import type { UpstreamCaSummary } from '../../shared/types.ts';
 import type { Db } from './db.ts';
 import { HttpError } from './http-error.ts';
-import { mcpHostPattern } from './mcp-servers.ts';
 
 /** One row of the upstream_cas table. */
 export interface UpstreamCaRow {
   /** The username of the owner, or the empty user. */
   owner: string;
-  /** The host pattern, as an API key or an MCP server names it. */
+  /** The host pattern, as an exact name or a `*.` wildcard, with an optional port. */
   host: string;
   /** One or more certificates, as PEM. */
   cert: string;
@@ -72,43 +73,15 @@ export class UpstreamCaStore {
   ) {}
 
   /**
-   * Gives the upstream CA that a set of hosts of a user shares.
+   * Lists the upstream CAs of a user.
    *
    * @param owner The user.
-   * @param hosts The host patterns.
-   * @returns The CA, or null when a host has none or the hosts have different ones.
+   * @returns The rows, sorted by host.
    */
-  shared(owner: string, hosts: readonly string[]): string | null {
-    const [cert, ...rest] = this.distinct(owner, hosts);
-    return rest.length === 0 ? (cert ?? null) : null;
-  }
-
-  /**
-   * Checks if a set of hosts of a user has different upstream CAs. A host without an upstream CA differs from a host
-   * with one.
-   *
-   * @param owner The user.
-   * @param hosts The host patterns.
-   * @returns True when two of the hosts differ.
-   */
-  mixed(owner: string, hosts: readonly string[]): boolean {
-    return this.distinct(owner, hosts).length > 1;
-  }
-
-  /**
-   * Gives the distinct upstream CAs of a set of hosts of a user.
-   *
-   * @param owner The user.
-   * @param hosts The host patterns.
-   * @returns The distinct certificates, with null for a host without an upstream CA.
-   */
-  private distinct(owner: string, hosts: readonly string[]): Array<string | null> {
-    const query = this.db.prepare('SELECT cert FROM upstream_cas WHERE owner = ? AND host = ?');
-    return [
-      ...new Set(
-        hosts.map((host) => (query.get(owner, host) as { cert: string } | undefined)?.cert ?? null),
-      ),
-    ];
+  list(owner: string): UpstreamCaRow[] {
+    return this.db
+      .prepare('SELECT * FROM upstream_cas WHERE owner = ? ORDER BY host')
+      .all(owner) as UpstreamCaRow[];
   }
 
   /**
@@ -123,62 +96,71 @@ export class UpstreamCaStore {
   }
 
   /**
-   * Sets the upstream CA of hosts of a user, or removes it.
+   * Gives the upstream CA of a user that the egress proxy trusts for a host and a port.
    *
    * @param owner The user.
-   * @param hosts The host patterns.
-   * @param cert The CA as {@link parseUpstreamCa} returns it, or an empty string to remove the CA of the hosts.
+   * @param host The hostname or IP literal.
+   * @param port The destination port.
+   * @returns The CA as PEM, or null when no host pattern of the user matches.
    */
-  put(owner: string, hosts: readonly string[], cert: string): void {
+  forHost(owner: string, host: string, port: number): string | null {
+    return this.list(owner).find((row) => hostMatches(host, port, row.host))?.cert ?? null;
+  }
+
+  /**
+   * Sets the upstream CA of a host pattern of a user.
+   *
+   * @param owner The user.
+   * @param host The host pattern, as an exact name or a `*.` wildcard, with an optional port.
+   * @param pem The CA as PEM.
+   * @returns The stored row.
+   * @throws {HttpError} A 400 when the host pattern or the PEM text is not valid.
+   */
+  put(owner: string, host: string, pem: string): UpstreamCaRow {
+    const pattern = host.trim().toLowerCase();
+    if (pattern === '') throw new HttpError(400, 'host: must not be empty');
+    const problem = hostPatternProblem(pattern);
+    if (problem !== null) throw new HttpError(400, `host: ${problem}`);
+    const cert = parseUpstreamCa(pem);
+    if (cert === '') throw new HttpError(400, 'cert: must not be empty');
+
     const now = Date.now();
-    const write =
-      cert === ''
-        ? this.db.prepare('DELETE FROM upstream_cas WHERE owner = ? AND host = ?')
-        : this.db.prepare(
-            `INSERT INTO upstream_cas (owner, host, cert, created_at, updated_at)
-             VALUES (?, ?, ?, ?, ?)
-             ON CONFLICT(owner, host) DO UPDATE SET
-               cert = excluded.cert, updated_at = excluded.updated_at`,
-          );
-    this.db.transaction(() => {
-      for (const host of hosts) {
-        if (cert === '') write.run(owner, host);
-        else write.run(owner, host, cert, now, now);
-      }
-    })();
+    this.db
+      .prepare(
+        `INSERT INTO upstream_cas (owner, host, cert, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?)
+         ON CONFLICT(owner, host) DO UPDATE SET
+           cert = excluded.cert, updated_at = excluded.updated_at`,
+      )
+      .run(owner, pattern, cert, now, now);
+    this.onChange();
+    return this.db
+      .prepare('SELECT * FROM upstream_cas WHERE owner = ? AND host = ?')
+      .get(owner, pattern) as UpstreamCaRow;
+  }
+
+  /**
+   * Removes the upstream CA of a host pattern of a user.
+   *
+   * @param owner The user.
+   * @param host The host pattern.
+   * @throws {HttpError} A 404 when the user has no upstream CA for the host pattern.
+   */
+  remove(owner: string, host: string): void {
+    const info = this.db
+      .prepare('DELETE FROM upstream_cas WHERE owner = ? AND host = ?')
+      .run(owner, host.trim().toLowerCase());
+    if (info.changes === 0) throw new HttpError(404, `No upstream CA for ${host}`);
     this.onChange();
   }
 
   /**
-   * Keeps only the upstream CAs of a user for the hosts that an API key or an MCP server of the user names.
+   * Makes the form of an upstream CA that the API reports.
    *
-   * @param owner The user.
+   * @param row The stored row.
+   * @returns The summary.
    */
-  prune(owner: string): void {
-    const keys = this.db.prepare('SELECT hosts FROM api_keys WHERE owner = ?').all(owner) as {
-      hosts: string;
-    }[];
-    const servers = this.db
-      .prepare(
-        `SELECT m.url AS url FROM agent_mcp_servers m
-           JOIN agent_sets a ON a.id = m.set_id
-          WHERE a.owner = ?`,
-      )
-      .all(owner) as { url: string }[];
-    const used = new Set([
-      ...keys.flatMap((key) => JSON.parse(key.hosts) as string[]),
-      ...servers.flatMap((server) => mcpHostPattern(server.url) ?? []),
-    ]);
-
-    const rows = this.db.prepare('SELECT host FROM upstream_cas WHERE owner = ?').all(owner) as {
-      host: string;
-    }[];
-    const unused = rows.map((row) => row.host).filter((host) => !used.has(host));
-    if (unused.length === 0) return;
-    const remove = this.db.prepare('DELETE FROM upstream_cas WHERE owner = ? AND host = ?');
-    this.db.transaction(() => {
-      for (const host of unused) remove.run(owner, host);
-    })();
-    this.onChange();
+  summarize(row: UpstreamCaRow): UpstreamCaSummary {
+    return { host: row.host, cert: row.cert, updatedAt: row.updated_at };
   }
 }

@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { AgentStore } from './agents.ts';
-import { ApiKeyStore } from './api-keys.ts';
+import { type ApiKeyEntry, ApiKeyStore } from './api-keys.ts';
 import type { Config } from './config.ts';
 import { loadConfig } from './config.ts';
 import { type CredentialId, type CredentialRow, CredentialStore } from './credentials.ts';
@@ -93,6 +93,24 @@ function storeWith(
 }
 
 /**
+ * Stores an OpenRouter key in the global set of a user.
+ *
+ * @param db The database.
+ * @param owner The user.
+ * @returns The key with its owner, as composePolicy takes it.
+ */
+function openRouterKey(db: Db, owner: string): ApiKeyEntry {
+  const setId = new AgentStore(db, dataDir()).globalId(owner);
+  const row = new ApiKeyStore(db, () => {}).put(
+    setId,
+    'OPENROUTER_API_KEY',
+    ['openrouter.ai'],
+    'sk-or-v1-0123456789abcdef',
+  );
+  return { ...row, owner };
+}
+
+/**
  * Returns the rows of a store, as composePolicy takes them.
  *
  * @param store The credential store.
@@ -117,6 +135,7 @@ function boxInput(over: Partial<EgressBoxInput> = {}): EgressBoxInput {
     open: false,
     hosts: [],
     mcpHosts: [],
+    apiKeyHosts: [],
     ...over,
   };
 }
@@ -172,12 +191,7 @@ describe('composePolicy', () => {
     const cfg = configFrom();
     const { store, db } = storeWith(cfg, { claude: CLAUDE_TOKEN });
     store.put('alice', 'claude', 'token', 'sk-ant-oat01-alice-token');
-    const key = new ApiKeyStore(db, () => {}).put(
-      'alice',
-      'OPENROUTER_API_KEY',
-      ['openrouter.ai'],
-      'sk-or-v1-0123456789abcdef',
-    );
+    const key = openRouterKey(db, 'alice');
     const material = await resolveEgressMaterial(db);
     const policy = composePolicy(cfg, material, store.listAll(), [key], []);
 
@@ -185,7 +199,11 @@ describe('composePolicy', () => {
     expect(policy.credentials.map((c) => [c.id, c.secret, c.placeholder])).toEqual([
       ['claude', CLAUDE_TOKEN, store.get('', 'claude')?.placeholder],
       ['alice/claude', 'sk-ant-oat01-alice-token', store.get('alice', 'claude')?.placeholder],
-      ['api-key:alice/OPENROUTER_API_KEY', 'sk-or-v1-0123456789abcdef', key.placeholder],
+      [
+        `api-key:alice/${key.set_id}/OPENROUTER_API_KEY`,
+        'sk-or-v1-0123456789abcdef',
+        key.placeholder,
+      ],
     ]);
     expect(store.get('', 'claude')?.placeholder).not.toBe(
       store.get('alice', 'claude')?.placeholder,
@@ -208,21 +226,16 @@ describe('composePolicy', () => {
     expect(policy.credentials[0]?.secret).toBe('ghu_theaccesstoken');
   }, 30_000);
 
-  it('carries an API key a user added, on its hosts and in any header', async () => {
+  it('carries an API key of a set, on its hosts and in any header', async () => {
     const cfg = configFrom();
     const { store, db } = storeWith(cfg);
-    const key = new ApiKeyStore(db, () => {}).put(
-      '',
-      'OPENROUTER_API_KEY',
-      ['openrouter.ai'],
-      'sk-or-v1-0123456789abcdef',
-    );
+    const key = openRouterKey(db, '');
     const material = await resolveEgressMaterial(db);
     const policy = composePolicy(cfg, material, rows(store), [key], []);
 
     expect(policy.credentials).toEqual([
       {
-        id: 'api-key:OPENROUTER_API_KEY',
+        id: `api-key:${key.set_id}/OPENROUTER_API_KEY`,
         hosts: ['openrouter.ai'],
         headers: [],
         placeholder: key.placeholder,
@@ -350,35 +363,31 @@ describe('composePolicy', () => {
   it('adds the hosts of the API keys and the MCP servers of the box', async () => {
     const cfg = configFrom();
     const { store, db } = storeWith(cfg);
-    const key = new ApiKeyStore(db, () => {}).put(
-      '',
-      'OPENROUTER_API_KEY',
-      ['openrouter.ai'],
-      'sk-or-v1-0123456789abcdef',
-    );
+    const key = openRouterKey(db, '');
     const material = await resolveEgressMaterial(db);
     const policy = composePolicy(
       cfg,
       material,
       rows(store),
       [key],
-      [boxInput({ hosts: ['openrouter.ai'], mcpHosts: ['mcp.example.com:443'] })],
+      [
+        boxInput({
+          hosts: ['openrouter.ai'],
+          mcpHosts: ['mcp.example.com:443'],
+          apiKeyHosts: ['openrouter.ai'],
+        }),
+      ],
     );
 
     // A host that is in two lists is in the policy one time.
     expect(policy.boxes[0]?.hosts).toEqual(['openrouter.ai', 'mcp.example.com:443']);
   }, 30_000);
 
-  it('adds no hosts of the credentials and the API keys of other users', async () => {
+  it('adds no hosts of the credentials of other users, and no API key hosts of other boxes', async () => {
     const cfg = configFrom();
     const { store, db } = storeWith(cfg);
     store.put('alice', 'github', 'token', GH_TOKEN);
-    const key = new ApiKeyStore(db, () => {}).put(
-      'alice',
-      'OPENROUTER_API_KEY',
-      ['openrouter.ai'],
-      'sk-or-v1-0123456789abcdef',
-    );
+    const key = openRouterKey(db, 'alice');
     const material = await resolveEgressMaterial(db);
     const policy = composePolicy(
       cfg,
@@ -386,7 +395,8 @@ describe('composePolicy', () => {
       store.listAll(),
       [key],
       [
-        boxInput({ id: 'alice-box', owner: 'alice' }),
+        boxInput({ id: 'alice-box', owner: 'alice', apiKeyHosts: ['openrouter.ai'] }),
+        boxInput({ id: 'alice-other', owner: 'alice' }),
         boxInput({ id: 'bob-box', owner: 'bob', mcpHosts: ['mcp.example.com:443'] }),
       ],
     );
@@ -401,6 +411,8 @@ describe('composePolicy', () => {
     expect(hostsOf('alice-box')).toContain('api.github.com');
     expect(hostsOf('alice-box')).toContain('openrouter.ai');
     expect(hostsOf('alice-box')).not.toContain('mcp.example.com:443');
+    expect(hostsOf('alice-other')).toContain('api.github.com');
+    expect(hostsOf('alice-other')).not.toContain('openrouter.ai');
     expect(hostsOf('bob-box')).toEqual(['mcp.example.com:443']);
   }, 30_000);
 
@@ -670,20 +682,13 @@ describe('EgressManager', () => {
     const cfg = configFrom({ EGRESS_CONTROL_URL: `http://127.0.0.1:${port}` });
     const { store, db } = storeWith(cfg, { github: GH_TOKEN });
     store.put('alice', 'github', 'token', GH_TOKEN);
-    const apiKeys = new ApiKeyStore(db, () => {});
-    apiKeys.put('alice', 'OPENROUTER_API_KEY', ['openrouter.ai'], 'sk-or-v1-0123456789abcdef');
-    const manager = new EgressManager(cfg, store, apiKeys, db);
+    const key = openRouterKey(db, 'alice');
+    const manager = new EgressManager(cfg, store, new ApiKeyStore(db, () => {}), db);
     await manager.sync();
 
-    expect(manager.status()?.credentialIds).toEqual([
-      'github',
-      'alice/github',
-      'api-key:alice/OPENROUTER_API_KEY',
-    ]);
-    expect(manager.statusFor('alice')?.credentialIds).toEqual([
-      'alice/github',
-      'api-key:alice/OPENROUTER_API_KEY',
-    ]);
+    const keyId = `api-key:alice/${key.set_id}/OPENROUTER_API_KEY`;
+    expect(manager.status()?.credentialIds).toEqual(['github', 'alice/github', keyId]);
+    expect(manager.statusFor('alice')?.credentialIds).toEqual(['alice/github', keyId]);
     expect(manager.statusFor('')?.credentialIds).toEqual(['github']);
     expect(manager.statusFor('bob')?.credentialIds).toEqual([]);
   }, 30_000);

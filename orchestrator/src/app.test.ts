@@ -14,6 +14,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { PassThrough } from 'node:stream';
 import Docker from 'dockerode';
+import { generateCACertificate } from 'mockttp';
 import { afterEach, beforeEach, test } from 'vitest';
 import type { WorkSession } from '../../shared/types.ts';
 import { buildApp, type Orchestrator } from './app.ts';
@@ -954,7 +955,6 @@ test('an MCP server is written, refused and removed over the API', async () => {
       headers: [{ name: 'Authorization', value: '', secret: true }],
       status: null,
       lastError: null,
-      upstreamCa: null,
     },
   ]);
   assert.ok(!put.body.includes('ghp_'));
@@ -1196,7 +1196,12 @@ test('a box is renamed over the API', async () => {
 /** The fields of a pushed policy that the tests read. */
 interface PushedPolicy {
   /** The policy of each box. */
-  boxes: Array<{ box: string; open: boolean; hosts: string[] }>;
+  boxes: Array<{
+    box: string;
+    open: boolean;
+    hosts: string[];
+    upstreamCas?: Array<{ host: string; cert: string }>;
+  }>;
   /** The credentials, with the fields that the tests read. */
   credentials: Array<{
     id: string;
@@ -1327,6 +1332,106 @@ test('a removed MCP server leaves the policy, also before the next start of the 
     'the push without the server',
     () => hostsOfBox()?.includes('docs.example.com:443') === false,
   );
+});
+
+test('an API key of a set reaches only the boxes with the set, and never comes back out', async () => {
+  insertBox('with');
+  insertBox('without');
+  const created = await orchestrator.app.inject({
+    method: 'POST',
+    url: '/api/agent-sets',
+    payload: { name: 'router' },
+  });
+  const setId = (created.json() as { id: string }).id;
+  db.prepare("INSERT INTO box_agent_sets (box_id, set_id, position) VALUES ('with', ?, 0)").run(
+    setId,
+  );
+  const { policies } = await withFakeProxy([]);
+  const hostsOf = (box: string): string[] | undefined =>
+    policies.at(-1)?.boxes.find((b) => b.box === box)?.hosts;
+  const secret = 'sk-or-v1-0123456789abcdef0123456789abcdef';
+
+  const put = await orchestrator.app.inject({
+    method: 'PUT',
+    url: `/api/agent-sets/${setId}/api-keys`,
+    payload: { name: 'OPENROUTER_API_KEY', hosts: ['openrouter.ai'], secret },
+  });
+  assert.equal(put.statusCode, 200);
+  assert.ok(!put.body.includes(secret));
+  assert.deepEqual(
+    (put.json() as { apiKeys: Array<{ name: string; account: string }> }).apiKeys.map((k) => [
+      k.name,
+      k.account,
+    ]),
+    [['OPENROUTER_API_KEY', 'cdef']],
+  );
+  await untilTrue(
+    'the push with the key',
+    () => hostsOf('with')?.includes('openrouter.ai') === true,
+  );
+  assert.equal(hostsOf('without')?.includes('openrouter.ai'), false);
+  assert.ok(policies.at(-1)?.credentials.some((c) => c.secret === secret));
+
+  const bad = await orchestrator.app.inject({
+    method: 'PUT',
+    url: `/api/agent-sets/${setId}/api-keys`,
+    payload: { name: 'GH_TOKEN', hosts: ['github.com'], secret },
+  });
+  assert.equal(bad.statusCode, 400);
+
+  const removed = await orchestrator.app.inject({
+    method: 'DELETE',
+    url: `/api/agent-sets/${setId}/api-keys?name=OPENROUTER_API_KEY`,
+  });
+  assert.equal(removed.statusCode, 200);
+  await untilTrue(
+    'the push without the key',
+    () => hostsOf('with')?.includes('openrouter.ai') === false,
+  );
+  const old = await orchestrator.app.inject({ method: 'GET', url: '/api/api-keys' });
+  assert.equal(old.statusCode, 404);
+});
+
+test('an upstream CA is listed, replaced and removed over the API, and reaches the policy', async () => {
+  insertBox('abc123');
+  const { policies } = await withFakeProxy([]);
+  const casOf = (): Array<{ host: string; cert: string }> | undefined =>
+    policies.at(-1)?.boxes.find((b) => b.box === 'abc123')?.upstreamCas;
+  const cert = (await generateCACertificate({ subject: { commonName: 'Private CA' } })).cert;
+
+  const put = await orchestrator.app.inject({
+    method: 'PUT',
+    url: '/api/upstream-cas',
+    payload: { host: '*.Internal', cert },
+  });
+  assert.equal(put.statusCode, 200);
+  assert.equal((put.json() as { host: string }).host, '*.internal');
+  await untilTrue('the push with the CA', () => casOf()?.[0]?.host === '*.internal');
+
+  const list = await orchestrator.app.inject({ method: 'GET', url: '/api/upstream-cas' });
+  assert.deepEqual(
+    (list.json() as Array<{ host: string; cert: string }>).map((ca) => [ca.host, ca.cert]),
+    [['*.internal', `${cert.trim()}\n`]],
+  );
+
+  const bad = await orchestrator.app.inject({
+    method: 'PUT',
+    url: '/api/upstream-cas',
+    payload: { host: '*', cert },
+  });
+  assert.equal(bad.statusCode, 400);
+
+  const removed = await orchestrator.app.inject({
+    method: 'DELETE',
+    url: `/api/upstream-cas?host=${encodeURIComponent('*.internal')}`,
+  });
+  assert.equal(removed.statusCode, 204);
+  await untilTrue('the push without the CA', () => casOf() === undefined);
+  const again = await orchestrator.app.inject({
+    method: 'DELETE',
+    url: '/api/upstream-cas?host=*.internal',
+  });
+  assert.equal(again.statusCode, 404);
 });
 
 test('an OAuth login runs through the connect and the callback routes, and its token reaches the policy', async () => {

@@ -270,7 +270,7 @@ test('an MCP server with a bearer token is written through the dialog, and the t
   const { page, close } = await openPage(stub.url, '/agents/global');
   try {
     await expect.poll(() => page.getByText('MCP servers').first().isVisible()).toBe(true);
-    await page.getByRole('button', { name: 'Add' }).last().click();
+    await page.getByRole('button', { name: 'Add MCP server' }).click();
     await page.getByLabel('Name').last().fill('tracker');
     await page.getByLabel('URL', { exact: true }).fill('https://mcp.example.com:8443/mcp');
     await page.getByRole('combobox', { name: 'Authentication' }).click();
@@ -299,11 +299,77 @@ test('an MCP server with a bearer token is written through the dialog, and the t
   }
 });
 
+test('an API key is added, has its hosts changed, and is removed, and the key stays secret', async () => {
+  const { page, errors, close } = await openPage(stub.url, '/agents/as1');
+  try {
+    await expect.poll(() => page.getByRole('heading', { name: 'API keys' }).isVisible()).toBe(true);
+    await page.getByRole('button', { name: 'Add API key' }).click();
+    await page.getByLabel('Environment variable').fill('OPENROUTER_API_KEY');
+    await page.getByLabel('Hosts').fill('openrouter.ai');
+    expect(await page.getByRole('button', { name: 'Save' }).isDisabled()).toBe(true);
+    await page.getByLabel('Key', { exact: true }).fill('sk-or-v1-pastedkey4321');
+    await shoot(page, 'api-key-dialog');
+    await page.getByRole('button', { name: 'Save' }).click();
+
+    await expect.poll(() => page.getByText(/openrouter\.ai · ends 4321/).isVisible()).toBe(true);
+    await expect.poll(() => page.getByRole('dialog').count()).toBe(0);
+    expect(await page.content()).not.toContain('sk-or-v1-pastedkey4321');
+    await expect.poll(() => page.getByText('OPENROUTER_API_KEY').last().isVisible()).toBe(true);
+
+    // The name is fixed, and an empty key keeps the stored one.
+    await page.getByRole('button', { name: 'Edit OPENROUTER_API_KEY' }).click();
+    expect(await page.getByLabel('Environment variable').isDisabled()).toBe(true);
+    await page.getByLabel('Hosts').fill('openrouter.ai, *.openrouter.ai');
+    await page.getByRole('button', { name: 'Save' }).click();
+    await expect
+      .poll(() => page.getByText(/openrouter\.ai, \*\.openrouter\.ai · ends 4321/).isVisible())
+      .toBe(true);
+    expect((await stub.agentSet('as1')).apiKeys).toEqual([
+      expect.objectContaining({
+        name: 'OPENROUTER_API_KEY',
+        hosts: ['openrouter.ai', '*.openrouter.ai'],
+        account: '4321',
+      }),
+    ]);
+
+    await page.getByRole('button', { name: 'Delete OPENROUTER_API_KEY' }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Delete' }).click();
+    await expect.poll(async () => (await stub.agentSet('as1')).apiKeys).toEqual([]);
+    expect(errors).toEqual([]);
+  } finally {
+    await close();
+  }
+});
+
+test('an API key under a name Boxes sets itself is refused in the dialog', async () => {
+  const { page, close } = await openPage(stub.url, '/agents/global');
+  try {
+    await expect.poll(() => page.getByRole('heading', { name: 'API keys' }).isVisible()).toBe(true);
+    await page.getByRole('button', { name: 'Add API key' }).click();
+    await page.getByLabel('Environment variable').fill('GH_TOKEN');
+    await page.getByLabel('Hosts').fill('example.com');
+    await page.getByLabel('Key', { exact: true }).fill('sk-whatever1234');
+    await page.getByRole('button', { name: 'Save' }).click();
+
+    await expect
+      .poll(() =>
+        page
+          .getByRole('dialog')
+          .getByText(/GH_TOKEN is set by Boxes itself/)
+          .isVisible(),
+      )
+      .toBe(true);
+    expect((await stub.agentSet('global')).apiKeys).toEqual([]);
+  } finally {
+    await close();
+  }
+});
+
 test('custom headers of an MCP server are literal or secret', async () => {
   const { page, close } = await openPage(stub.url, '/agents/global');
   try {
     await expect.poll(() => page.getByText('MCP servers').first().isVisible()).toBe(true);
-    await page.getByRole('button', { name: 'Add' }).last().click();
+    await page.getByRole('button', { name: 'Add MCP server' }).click();
     await page.getByLabel('Name').last().fill('internal');
     await page.getByLabel('URL', { exact: true }).fill('https://internal.example.com/mcp');
     await page.getByRole('combobox', { name: 'Authentication' }).click();
@@ -343,7 +409,7 @@ test('an OAuth MCP server connects through the authorization server and shows it
       });
     });
     await expect.poll(() => page.getByText('MCP servers').first().isVisible()).toBe(true);
-    await page.getByRole('button', { name: 'Add' }).last().click();
+    await page.getByRole('button', { name: 'Add MCP server' }).click();
     await page.getByLabel('Name').last().fill('remote');
     await page.getByLabel('URL', { exact: true }).fill(stub.oauth.mcpUrl);
     await page.getByRole('combobox', { name: 'Authentication' }).click();

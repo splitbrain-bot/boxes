@@ -153,6 +153,48 @@ test('the default profile cannot be deleted, and a created one can', async () =>
   }
 });
 
+test('an upstream CA is added, changed and deleted on the profiles page', async () => {
+  const pem = stub.caCertificate();
+  const { page, errors, close } = await openPage(stub.url, '/egress');
+  try {
+    await expect
+      .poll(() => page.getByRole('heading', { name: 'Upstream CAs' }).isVisible())
+      .toBe(true);
+    await page.getByRole('button', { name: 'Add' }).click();
+    await page.getByLabel('Host').fill('*.Internal');
+    expect(await page.getByRole('button', { name: 'Save' }).isDisabled()).toBe(true);
+    await page.getByLabel('Certificate').fill('not a certificate');
+    await page.getByRole('button', { name: 'Save' }).click();
+    await expect
+      .poll(() =>
+        page
+          .getByRole('dialog')
+          .getByText(/holds no PEM certificate/)
+          .isVisible(),
+      )
+      .toBe(true);
+
+    await page.getByLabel('Certificate').fill(pem);
+    await shoot(page, 'upstream-ca-dialog');
+    await page.getByRole('button', { name: 'Save' }).click();
+    await expect.poll(() => page.getByText('*.internal').isVisible()).toBe(true);
+    expect((await stub.upstreamCas()).map((ca) => ca.host)).toEqual(['*.internal']);
+
+    // The host is fixed, and the dialog shows the stored certificate.
+    await page.getByRole('button', { name: 'Edit *.internal' }).click();
+    expect(await page.getByLabel('Host').isDisabled()).toBe(true);
+    expect((await page.getByLabel('Certificate').inputValue()).trim()).toBe(pem.trim());
+    await page.getByRole('button', { name: 'Cancel' }).click();
+
+    await page.getByRole('button', { name: 'Delete *.internal' }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Delete' }).click();
+    await expect.poll(() => stub.upstreamCas()).toEqual([]);
+    expect(errors).toEqual([]);
+  } finally {
+    await close();
+  }
+});
+
 test('the editor saves the name, the mode and the hosts', async () => {
   const created = await createProfile('Draft');
   const { page, errors, close } = await openPage(stub.url, `/egress/${created.id}`);

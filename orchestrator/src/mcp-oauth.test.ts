@@ -154,7 +154,11 @@ test('each request of a login and a refresh names the upstream CA of the MCP ser
   const client = new McpOAuth(
     secrets,
     (owner, id, name) => agents.mcpServer(owner, id, name),
-    (owner, url) => (owner === '' && url === fake.mcpUrl ? 'PRIVATE CA' : null),
+    (owner, host, port) => {
+      const target = new URL(fake.mcpUrl);
+      const same = host === target.hostname && port === Number(target.port || 443);
+      return owner === '' && same ? 'PRIVATE CA' : null;
+    },
     async (url, init) => {
       inits.push(init.upstreamCa);
       return fake.fetch(url, init);
