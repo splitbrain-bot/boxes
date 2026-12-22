@@ -18,9 +18,10 @@ for example to run a command. A thread announces at most one approval per `PERMI
 minutes); further queued requests within the window stay silent.
 
 **Waiting for you** — title "Boxes: waiting for you". Sent when a turn finishes. [ACP](acp.md) has no "turn finished"
-signal, so the orchestrator reads the update stream: a thread counts as finished after `AGENT_SETTLE_SECONDS` (default
-30 seconds) without agent output and without an open foreground tool call. The settle timer restarts when the agent
-speaks again. If background work is still running in the thread, the body ends with "Something is still running."
+signal, so the orchestrator reads the update stream: a thread counts as finished `AGENT_SETTLE_SECONDS` (default 30
+seconds) after the agent stopped, as described in [Turn state](threads.md#turn-state). The settle timer restarts when
+the agent speaks again. If background work is still running in the thread, the body ends with "Something is still
+running."
 
 The body names the box and the thread, for example `mybox · Fix the tests is waiting for a permission decision.` Thread
 titles are cut to 80 characters so the payload fits one encrypted record. The notification never contains a command or

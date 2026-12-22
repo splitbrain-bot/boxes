@@ -1241,7 +1241,7 @@ export class UpstreamBox implements AdapterHost {
       workSession = this.logWork(conn.rowOf(thread), name);
       this.setTurnActive(thread, true);
       // Before the echo, so the state sent with it says the agent is working.
-      this.activity.begin(thread);
+      this.activity.begin(thread, conn.harness.id);
       this.downstreams.beginPrompt(params);
     }
     if (isLoad && wantsFullHistory(params)) return this.relayHistory(conn, from, thread);

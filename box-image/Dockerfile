@@ -157,7 +157,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends libicu78 \
 # /usr/local.
 RUN npm install -g --prefix /usr/local \
       @anthropic-ai/claude-code@^2 \
-      @agentclientprotocol/claude-agent-acp@^0.119.0 \
+      @agentclientprotocol/claude-agent-acp@^0.119.1 \
  && npm cache clean --force
 
 # The Codex CLI and its ACP adapter, both pinned exactly.

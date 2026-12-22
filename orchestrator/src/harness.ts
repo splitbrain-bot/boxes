@@ -67,6 +67,12 @@ export interface Harness {
   layout: AgentLayout;
   /** Tools that background their work whatever their input says. */
   alwaysBackground: ReadonlySet<string>;
+  /**
+   * True when the adapter marks the start and the end of each processing cycle. A `usage_update` without a cost
+   * starts a cycle, and one with a cost ends it. Between the two markers, the thread counts as working, also without
+   * output.
+   */
+  reportsCycles: boolean;
 }
 
 /**
@@ -120,6 +126,7 @@ export const HARNESSES: Readonly<Record<HarnessId, Harness>> = {
       skills: '.claude/skills',
     },
     alwaysBackground: new Set(['Monitor', 'Workflow']),
+    reportsCycles: true,
   },
   codex: {
     id: 'codex',
@@ -174,6 +181,7 @@ export const HARNESSES: Readonly<Record<HarnessId, Harness>> = {
     },
     /** Codex has no tool that backgrounds itself regardless of its input. */
     alwaysBackground: new Set<string>(),
+    reportsCycles: false,
   },
   opencode: {
     id: 'opencode',
@@ -217,6 +225,7 @@ export const HARNESSES: Readonly<Record<HarnessId, Harness>> = {
     },
     /** opencode has no tool that backgrounds itself regardless of its input. */
     alwaysBackground: new Set<string>(),
+    reportsCycles: false,
   },
 };
 

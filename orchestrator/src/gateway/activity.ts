@@ -52,6 +52,8 @@ interface ThreadState {
   speaking: boolean;
   /** Foreground tool calls announced and not yet finished. */
   open: Set<string>;
+  /** True between the start and the end of a processing cycle, for a harness that reports them. */
+  cycle: boolean;
   /** Cancels whichever timer is armed: the quiet one, or the settle one. */
   cancel: Cancel | null;
 }
@@ -60,8 +62,9 @@ interface ThreadState {
  * The record of which threads have an agent that produces output.
  *
  * ACP has no notification that says the agent is done for now, so the class reads the update stream. An update
- * from the agent means it is working. Silence for `quietMs` means it has stopped, unless a foreground tool call is
- * still open, because a long test run sends nothing while it runs.
+ * from the agent means it is working. Silence for `quietMs` means it has stopped. An open foreground tool call and an
+ * open processing cycle are exceptions: a long test run sends nothing while it runs, and a model can think for minutes
+ * without text.
  */
 export class Activity {
   /** The state of each thread, by the adapter's thread id. */
@@ -124,11 +127,13 @@ export class Activity {
    * Marks a thread as working because a prompt has just been forwarded on it.
    *
    * The browser that sent the prompt gets its spinner before the model's first
-   * token arrives.
+   * token arrives. For a harness that reports its cycles, the prompt opens one.
    *
    * @param acpThreadId The adapter's id for the thread.
+   * @param harnessId The harness whose adapter gets the prompt.
    */
-  begin(acpThreadId: string): void {
+  begin(acpThreadId: string, harnessId: HarnessId): void {
+    if (harness(harnessId).reportsCycles) this.state(acpThreadId).cycle = true;
     this.mark(acpThreadId);
   }
 
@@ -161,9 +166,14 @@ export class Activity {
       status?: string;
       cost?: unknown;
     };
-    // The end of a processing cycle also ends every open tool call.
-    if (u.sessionUpdate === UPDATE_KIND.usage && endsCycle(u)) {
-      this.stop(acpThreadId);
+    if (u.sessionUpdate === UPDATE_KIND.usage) {
+      // The end of a processing cycle also ends every open tool call.
+      if (endsCycle(u)) {
+        this.stop(acpThreadId);
+      } else if (harness(harnessId).reportsCycles) {
+        this.state(acpThreadId).cycle = true;
+        this.mark(acpThreadId);
+      }
       return;
     }
     if (!u.sessionUpdate || !AT_WORK.has(u.sessionUpdate)) return;
@@ -205,14 +215,14 @@ export class Activity {
   }
 
   /**
-   * Marks the agent as working on a thread and restarts the quiet timer.
+   * Marks the agent as working on a thread. Restarts the quiet timer, except while a cycle is open.
    *
    * @param acpThreadId The adapter's id for the thread.
    */
   private mark(acpThreadId: string): void {
     const state = this.state(acpThreadId);
     state.cancel?.();
-    state.cancel = this.delay(this.quietMs, () => this.quiet(acpThreadId));
+    state.cancel = state.cycle ? null : this.delay(this.quietMs, () => this.quiet(acpThreadId));
     if (state.speaking) return;
     state.speaking = true;
     this.onChange(acpThreadId, true);
@@ -220,7 +230,7 @@ export class Activity {
 
   /**
    * Marks the agent as stopped because the adapter said so. Clears the open
-   * calls and the quiet timer, and arms the full settle timer.
+   * calls, the cycle and the quiet timer, and arms the full settle timer.
    *
    * @param acpThreadId The adapter's id for the thread.
    */
@@ -230,6 +240,7 @@ export class Activity {
     state.cancel?.();
     state.cancel = null;
     state.open.clear();
+    state.cycle = false;
     if (state.speaking) {
       state.speaking = false;
       this.onChange(acpThreadId, false);
@@ -305,7 +316,7 @@ export class Activity {
   private state(acpThreadId: string): ThreadState {
     let state = this.threads.get(acpThreadId);
     if (!state) {
-      state = { speaking: false, open: new Set(), cancel: null };
+      state = { speaking: false, open: new Set(), cycle: false, cancel: null };
       this.threads.set(acpThreadId, state);
     }
     return state;

@@ -203,7 +203,7 @@ test('a thread that starts talking again is not announced as finished', () => {
 
 test('a prompt forwarded is the agent working, before it has said anything', () => {
   const { a, changes } = activity();
-  a.begin('t1');
+  a.begin('t1', 'codex');
   assert.equal(a.speaking('t1'), true);
   assert.deepEqual(changes, [['t1', true]]);
 });
@@ -340,7 +340,7 @@ test('an update without a status leaves an open call open', () => {
 
 test('the end of the prompt ends a turn that left a call open', () => {
   const { a, pass, changes, settled } = activity();
-  a.begin('t1');
+  a.begin('t1', 'claude');
   // The call of a failed sub agent gets no final status.
   a.observe('t1', toolCall('call_1'), 'claude');
   a.end('t1');
@@ -373,4 +373,73 @@ test('the harness waking the agent starts it talking again, and ends again', () 
     ['t1', true],
     ['t1', false],
   ]);
+});
+
+/**
+ * The usage_update without a cost, which the Claude adapter sends when a model response starts.
+ *
+ * @returns The `usage_update` update.
+ */
+function cycleStart(): unknown {
+  return update('usage_update', { used: 12_000, size: 200_000 });
+}
+
+test('a prompt keeps the agent working while the model thinks without text', () => {
+  const { a, pass, changes, settled } = activity();
+  a.begin('t1', 'claude');
+  a.observe('t1', cycleStart(), 'claude');
+  // Some models send the summary of their thinking only when the thinking ends.
+  for (let i = 0; i < 40; i++) pass(QUIET);
+  assert.equal(a.speaking('t1'), true);
+  assert.deepEqual(settled, []);
+
+  a.observe('t1', update('agent_thought_chunk'), 'claude');
+  a.observe('t1', cycleEnd(), 'claude');
+  assert.equal(a.speaking('t1'), false);
+  pass(SETTLE);
+  assert.deepEqual(settled, ['t1']);
+  assert.deepEqual(changes, [
+    ['t1', true],
+    ['t1', false],
+  ]);
+});
+
+test('a cycle that a task report starts keeps the agent working until its end', () => {
+  const { a, pass } = activity();
+  // A task report starts the cycle without a prompt.
+  a.observe('t1', cycleStart(), 'claude');
+  assert.equal(a.speaking('t1'), true);
+  for (let i = 0; i < 40; i++) pass(QUIET);
+  assert.equal(a.speaking('t1'), true);
+
+  a.observe('t1', cycleEnd(), 'claude');
+  assert.equal(a.speaking('t1'), false);
+});
+
+test('output after the end of a cycle stops with the quiet timer', () => {
+  const { a, pass } = activity();
+  a.begin('t1', 'claude');
+  a.observe('t1', cycleEnd(), 'claude');
+  // A background sub agent talks after the main agent is done.
+  a.observe('t1', update('agent_message_chunk'), 'claude');
+  assert.equal(a.speaking('t1'), true);
+  pass(QUIET);
+  assert.equal(a.speaking('t1'), false);
+});
+
+test('a cancel ends the cycle', () => {
+  const { a, pass } = activity();
+  a.begin('t1', 'claude');
+  a.reset('t1');
+  a.observe('t1', update('agent_message_chunk'), 'claude');
+  pass(QUIET);
+  assert.equal(a.speaking('t1'), false);
+});
+
+test('a harness that does not report its cycles stops with the quiet timer', () => {
+  const { a, pass } = activity();
+  a.begin('t1', 'codex');
+  a.observe('t1', cycleStart(), 'codex');
+  pass(QUIET);
+  assert.equal(a.speaking('t1'), false);
 });
